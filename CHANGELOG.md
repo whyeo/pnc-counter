@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased packaging updates
+
+- Add Apple silicon macOS app/DMG builds with bundled Python/Tk and verified CPU SAM setup.
+- Add optional publication of macOS assets to an existing release with separate checksums/provenance; retain the published Windows v0.7.0 installer and tag.
+- Add a reproducible CPU/MPS segmentation benchmark with separate cold and warm timings; Apple GPU setup remains experimental.
+- Keep automatic Mac processing on CPU after the sample-image MPS parity check failed; fix macOS setup/repair relaunch and the Finder-launched results-folder default.
+
 ## v0.7.0 — 28 November 2026
 
 - Counts PNC-positive cells using adjustable local enrichment, starting at 1.8x

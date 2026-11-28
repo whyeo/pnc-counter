@@ -140,6 +140,8 @@ def setup_environment(base, preference_file, mode, model, emit, cancel=None, run
     """Never modify a working environment or existing analysis thresholds."""
     if mode not in MODES or model not in ("tiny", "small"):
         raise ValueError("Choose CPU/NVIDIA processing and a Tiny/Small model")
+    if sys.platform == "darwin" and mode != "cpu":
+        raise ValueError("The macOS installer currently supports CPU processing only")
     base, preference_file = Path(base), Path(preference_file)
     manifest = json.loads((base / "pnc-runtime.json").read_text(encoding="utf-8"))
     payload = base / "setup_payload"
@@ -176,8 +178,10 @@ def setup_environment(base, preference_file, mode, model, emit, cancel=None, run
             run([base / ("python.exe" if sys.platform == "win32" else "bin/python3"), "-I", "-m", "venv",
                  "--system-site-packages", directory])
         emit("stage", (1, "Installing PyTorch — this download may take several minutes"))
+        # macOS wheels are published on PyPI, not the Windows/Linux CPU index.
+        index = "https://pypi.org/simple" if sys.platform == "darwin" else MODES[mode]
         run([python, "-I", "-m", "pip", "install", "--no-cache-dir", "--progress-bar=off", "--constraint", payload / "constraints.txt",
-             f"torch=={TORCH_VERSION}", f"torchvision=={VISION_VERSION}", "--index-url", MODES[mode]])
+             f"torch=={TORCH_VERSION}", f"torchvision=={VISION_VERSION}", "--index-url", index])
         emit("stage", (2, "Installing Meta SAM 2.1"))
         run([python, "-I", "-m", "pip", "install", "--no-index", "--find-links", payload,
              "--constraint", payload / "constraints.txt", "SAM-2==1.0"])
@@ -201,7 +205,9 @@ def setup_environment(base, preference_file, mode, model, emit, cancel=None, run
         if cancel.is_set():
             raise SetupCancelled()
         preferences = load_preferences(preference_file)
-        preferences["managed_runtime"] = {"python": str(python.resolve()), "base": str(base.resolve()),
+        # POSIX venv executables are symlinks. Resolving one loses the venv
+        # identity and launches the base Python without the installed engine.
+        preferences["managed_runtime"] = {"python": str(python.absolute()), "base": str(base.resolve()),
                                           "python_abi": list(sys.version_info[:2]), "verified": True,
                                           "mode": mode, "sam_revision": SAM_REVISION}
         preferences["hardware"] = verified["hardware"]

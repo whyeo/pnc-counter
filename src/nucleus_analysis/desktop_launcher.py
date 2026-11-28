@@ -35,7 +35,7 @@ def main(argv=None):
 
             setup_main(base, path)
             return
-        if python and Path(sys.executable).resolve() not in (python.resolve(), python.with_name("pythonw.exe").resolve()):
+        if python and Path(sys.executable).absolute() not in (python.absolute(), python.with_name("pythonw.exe").absolute()):
             launch(python, preference_file=path)
             return
     import tkinter as tk

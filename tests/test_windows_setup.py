@@ -1,6 +1,5 @@
 """Guided setup regressions: isolation, failure recovery, activation and UI states."""
 
-import json
 import sys
 import threading
 import time
@@ -10,39 +9,14 @@ from types import SimpleNamespace
 import pytest
 
 from nucleus_analysis import managed_setup
-from nucleus_analysis.preferences import load_preferences, save_preferences
+from nucleus_analysis.preferences import load_preferences
 from nucleus_analysis.setup_wizard import SetupWizard
 
 
-@pytest.fixture
-def setup_files(tmp_path, monkeypatch):
-    base = tmp_path / "private Python"
-    payload = base / "setup_payload"
-    payload.mkdir(parents=True)
-    (base / "pnc-runtime.json").write_text(json.dumps({"wheels": {}}))
-    (payload / "constraints.txt").write_text("numpy==2.2.6")
-    preferences = tmp_path / "user data/preferences.json"
-    save_preferences(preferences, {"analysis": {"positive_threshold": 33}, "managed_runtime": {"old": True}})
-    monkeypatch.setattr(managed_setup.shutil, "disk_usage", lambda p: SimpleNamespace(free=20 * 1024 ** 3))
-    monkeypatch.setattr(managed_setup, "download_checkpoint", lambda model, target, progress:
-                        (target.parent.mkdir(parents=True, exist_ok=True), target.write_bytes(b"checkpoint")))
-    commands = []
-
-    def runner(command, emit, cancel, log, **kwargs):
-        commands.append(command)
-        if "venv" in command:
-            python = managed_setup.environment_python(command[-1])
-            python.parent.mkdir(parents=True, exist_ok=True)
-            python.touch()
-        if "nucleus_analysis.setup_probe" in command:
-            output = Path(command[-1])
-            mode = command[command.index("--device") + 1]
-            output.write_text(json.dumps({"ok": True, "device": mode, "hardware": {"device": mode, "name": "Test"}}))
-    return base, preferences, commands, runner
-
-
 @pytest.mark.parametrize("mode", ["cpu", "cuda"])
-def test_private_setup_activates_only_after_model_verification(setup_files, mode):
+def test_private_setup_activates_only_after_model_verification(setup_files, mode, monkeypatch):
+    # Exercise the Windows/Linux indexes independently of the host platform.
+    monkeypatch.setattr(managed_setup.sys, "platform", "linux")
     base, path, commands, runner = setup_files
     events = []
     python = managed_setup.setup_environment(base, path, mode, "tiny", lambda *e: events.append(e), runner=runner)
@@ -143,7 +117,7 @@ def test_process_cancellation_stops_only_its_child(tmp_path):
 @pytest.fixture
 def wizard(tmp_path, monkeypatch, tk_window):
     root = tk_window
-    monkeypatch.setattr("nucleus_analysis.setup_wizard.probe_nvidia", lambda: {
+    monkeypatch.setattr("nucleus_analysis.setup_wizard.probe_setup_hardware", lambda: {
         "cuda_ready": True, "message": "Test GPU", "cuda_version": "12.8"})
     launched = []
     wizard = SetupWizard(root, tmp_path, tmp_path / "preferences.json", launch_app=lambda *a, **k: launched.append((a, k)))
@@ -191,7 +165,7 @@ def test_wizard_recommendation_install_and_retry(wizard):
 
 def test_wizard_hardware_recheck_switches_recommendation(wizard, monkeypatch):
     pump(wizard.root, lambda: wizard.driver is not None)
-    monkeypatch.setattr("nucleus_analysis.setup_wizard.probe_nvidia", lambda: {
+    monkeypatch.setattr("nucleus_analysis.setup_wizard.probe_setup_hardware", lambda: {
         "cuda_ready": False, "message": "CPU only", "cuda_version": None})
     wizard.detect_button.invoke()
     pump(wizard.root, lambda: wizard.driver_status.get() == "CPU only")

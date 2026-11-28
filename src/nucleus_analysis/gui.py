@@ -68,7 +68,8 @@ class CounterApp:
         self.manual_channels = tk.BooleanVar(value=self.preferences.get("manual_channels", False))
         self.checkpoint = tk.StringVar(value=find_checkpoint(self.config.sam2_model, self.config.checkpoint,
                                                              self.model_roots()))
-        self.output = tk.StringVar(value=self.preferences.get("output", str(Path("results").resolve())))
+        default_output = Path.home() / "PNC Counter Results" if sys.platform == "darwin" else Path("results").resolve()
+        self.output = tk.StringVar(value=self.preferences.get("output", str(default_output)))
         self.status = tk.StringVar(value="Add images or drop a folder to begin.")
         self.file_status = tk.StringVar(value="Drop ND2 / multichannel TIFF images or a folder here")
         self.hardware_status, self.protocol_status = tk.StringVar(), tk.StringVar()
@@ -204,6 +205,8 @@ class CounterApp:
         text = "Detecting hardware (one-time setup)…" if self.setup_busy else "Hardware setup pending"
         if self.hardware and not self.setup_busy:
             text = f"{self.hardware['name']} · saved setup"
+            if sys.platform == "darwin" and self.hardware.get("device") == "mps" and self.device_choice.get() == "auto":
+                text += " · CPU used in automatic mode"
             if not self.hardware.get("sam2_installed"):
                 text += " · SAM 2 runtime needs installation"
         self.hardware_status.set(text)
@@ -309,6 +312,11 @@ class CounterApp:
         updates["checkpoint"] = self.checkpoint.get() or None
         updates["device"] = ((self.hardware or {}).get("device", "cpu") if self.device_choice.get() == "auto"
                              else self.device_choice.get())
+        # MPS availability is not model parity: the pinned engine produced
+        # substantially different masks on the same ND2 projections. Keep
+        # automatic Mac analysis on CPU; explicit MPS remains experimental.
+        if sys.platform == "darwin" and self.device_choice.get() == "auto" and updates["device"] == "mps":
+            updates["device"] = "cpu"
         return replace(self.config, **updates)
 
     def advanced_settings(self):
@@ -317,7 +325,10 @@ class CounterApp:
         dialog.geometry("680x730")
         dialog.transient(self.root)
         dialog.grab_set()
-        ttk.Label(dialog, text="Settings are remembered. Automatic acceleration keeps the selected model and analysis rules.",
+        processing_help = ("Automatic mode uses CPU on macOS. MPS is experimental: sample masks differed from CPU."
+                           if sys.platform == "darwin" else
+                           "Settings are remembered. Automatic acceleration keeps the selected model and analysis rules.")
+        ttk.Label(dialog, text=processing_help,
                   wraplength=620, padding=12).pack(fill="x")
         performance = ttk.Frame(dialog, padding=8)
         performance.pack(fill="x")
@@ -367,7 +378,7 @@ class CounterApp:
         ttk.Entry(model_page, textvariable=self.checkpoint).grid(row=8, column=1, sticky="ew")
         ttk.Button(model_page, text="Choose checkpoint", command=self.select_checkpoint).grid(row=9, column=0, pady=8)
         ttk.Button(model_page, text="Download SAM 2.1 model", command=self.download_model).grid(row=9, column=1)
-        ttk.Label(model_page, text="Use Set up / repair SAM above to install the analysis engine in the Windows installer edition.\n"
+        ttk.Label(model_page, text="Use Set up / repair SAM above to install the analysis engine in the packaged desktop editions.\n"
                   "Changing the model may change counts. Leave the device on Auto to use your GPU.",
                   wraplength=580).grid(row=10, columnspan=2, sticky="w")
         buttons = ttk.Frame(dialog, padding=10)
@@ -614,12 +625,13 @@ class CounterApp:
             return
         base = runtime_base()
         if base is None:
-            messagebox.showinfo("Guided setup", "Guided setup is included in the Windows installer edition.\n"
+            messagebox.showinfo("Guided setup", "Guided setup is included in the packaged desktop editions.\n"
                                 "For a Python/wheel installation, use the SAM installation instructions in README.md.")
             return
         self.preferences["analysis"] = self.get_config().to_dict()
         self.persist()
-        launch(base / "python.exe", setup=True, preference_file=self.preference_file)
+        launch(base / ("python.exe" if sys.platform == "win32" else "bin/python3"),
+               setup=True, preference_file=self.preference_file)
         self.root.destroy()
 
     def set_activity(self, active):

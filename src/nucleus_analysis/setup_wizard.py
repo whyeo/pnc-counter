@@ -13,6 +13,13 @@ from .managed_setup import SetupCancelled, probe_nvidia, setup_environment
 from .preferences import load_preferences, save_preferences
 
 
+def probe_setup_hardware():
+    if sys.platform == "darwin":
+        return {"cuda_ready": False, "message": "macOS uses CPU processing in this build. "
+                "Apple GPU support has not yet been validated."}
+    return probe_nvidia()
+
+
 class SetupWizard:
     def __init__(self, root, base, preference_file, *, installer=setup_environment, launch_app=launch):
         self.root, self.base, self.preference_file = root, Path(base), Path(preference_file)
@@ -30,7 +37,7 @@ class SetupWizard:
         if self.model.get() not in ("tiny", "small"):
             self.model.set("tiny")
         self.status = tk.StringVar(value="Checking your computer…")
-        self.driver_status = tk.StringVar(value="Checking the NVIDIA driver…")
+        self.driver_status = tk.StringVar(value="Checking available processing…")
         self.log_status = tk.StringVar(value="")
         self.stages = [tk.StringVar(value="○ " + text) for text in (
             "Prepare a private analysis environment", "Install PyTorch", "Install Meta SAM 2.1",
@@ -46,18 +53,20 @@ class SetupWizard:
                   "for later launches. Your other Python installations are kept separate.", wraplength=650).pack(anchor="w", pady=10)
         processing = ttk.LabelFrame(frame, text="1. Processing", padding=10)
         processing.pack(fill="x")
-        self.cpu_choice = ttk.Radiobutton(processing, text="CPU — works without an NVIDIA GPU", variable=self.mode, value="cpu")
+        self.cpu_choice = ttk.Radiobutton(processing, text="CPU — compatible processing", variable=self.mode, value="cpu")
         self.cpu_choice.pack(anchor="w")
         self.gpu_choice = ttk.Radiobutton(processing, text="NVIDIA GPU — faster; requires a compatible driver", variable=self.mode,
                                           value="cuda", state="disabled")
-        self.gpu_choice.pack(anchor="w", pady=4)
+        if sys.platform != "darwin":
+            self.gpu_choice.pack(anchor="w", pady=4)
         ttk.Label(processing, textvariable=self.driver_status, wraplength=620).pack(anchor="w", pady=4)
         driver_buttons = ttk.Frame(processing)
         driver_buttons.pack(anchor="w")
         self.detect_button = ttk.Button(driver_buttons, text="Recheck hardware", command=self.detect)
         self.detect_button.pack(side="left")
-        ttk.Button(driver_buttons, text="NVIDIA driver downloads", command=lambda: webbrowser.open(
-            "https://www.nvidia.com/en-us/drivers/")).pack(side="left", padx=6)
+        if sys.platform != "darwin":
+            ttk.Button(driver_buttons, text="NVIDIA driver downloads", command=lambda: webbrowser.open(
+                "https://www.nvidia.com/en-us/drivers/")).pack(side="left", padx=6)
         models = ttk.LabelFrame(frame, text="2. Model", padding=10)
         models.pack(fill="x", pady=10)
         self.model_choice = ttk.Combobox(models, textvariable=self.model, values=("tiny", "small"), state="readonly", width=12)
@@ -100,10 +109,10 @@ class SetupWizard:
             return
         self.detect_button.configure(state="disabled")
         self.start_button.configure(state="disabled")
-        self.driver_status.set("Checking the NVIDIA driver…")
+        self.driver_status.set("Checking available processing…")
 
         def work():
-            self.events.put(("driver", probe_nvidia()))
+            self.events.put(("driver", probe_setup_hardware()))
         threading.Thread(target=work, daemon=True).start()
 
     def set_busy(self, active):

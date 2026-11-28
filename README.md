@@ -41,6 +41,20 @@ SAM** inside the app to repair its analysis engine. This installer will not
 replace a newer installed version. Stable and preview installations stay separate;
 preview preferences are not automatically copied into the stable app.
 
+## Install on macOS (initial build)
+
+The **macOS app** GitHub Actions workflow builds a DMG for Apple silicon Macs
+running macOS 14 or later. Drag **PNC Counter** to Applications and complete the
+CPU SAM setup wizard. Python and Tk are included. This initial build is ad-hoc
+signed and not notarized; see the [macOS guide](docs/macos-installer.md) for
+download, installation and build instructions.
+
+The tested Apple GPU/MPS engine did not preserve CPU segmentation on the sample
+ND2 images. The installer and automatic mode use CPU. See the
+[CPU/MPS benchmark](docs/macos-performance.md) for measured timing and limitations.
+The [release guide](docs/releases.md) explains adding the macOS package to the
+existing v0.7.0 Windows release without replacing its assets.
+
 ## Analyze and review images
 
 1. Open **PNC Counter** and complete image-engine setup if prompted.
@@ -133,7 +147,10 @@ python -m venv .venv
 
 On macOS/Linux, use the corresponding `.venv/bin/python` and
 `.venv/bin/pnc-counter` commands. Linux desktop installations may require the
-system's Tk package. A packaged macOS application is not provided.
+system's Tk package. An initial Apple silicon macOS app/DMG build is available
+through the **macOS app** GitHub Actions workflow; see the
+[macOS installation and build guide](docs/macos-installer.md). It bundles Python
+and Tk and supports guided CPU SAM setup on macOS 14 or later.
 
 The base package uses NumPy, SciPy, scikit-image, nd2, tifffile, Pillow and
 Tkinter. Deep-learning packages and model weights are separate. CPU-only use is
@@ -218,6 +235,10 @@ python -m pip install -e ".[dev]"
 python -m pytest
 python -m ruff check .
 ```
+
+Keep private local images under `pnc_counting/testfiles/` (including an optional
+nested `testfiles/` folder). Its contents are ignored by Git, as are benchmark
+outputs under `validation/local/`; see [.gitignore](.gitignore).
 
 The [progress tracker](docs/v070-progress.md) records implementation and local
 acceptance status. Historical changes and experiments belong in

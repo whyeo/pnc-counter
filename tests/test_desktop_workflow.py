@@ -326,6 +326,28 @@ def test_manual_acquisition_indices_are_respected(app, tmp_path, monkeypatch):
     assert configs[0].dapi_channel == 1 and configs[0].pnc_channel == 0 and configs[0].time_index == 1
 
 
+def test_mac_auto_mode_keeps_cpu_after_mps_hardware_redetection(app, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    app.hardware.update(device="mps", name="Apple GPU")
+    app.device_choice.set("auto")
+    assert app.get_config().device == "cpu"
+    app.device_choice.set("mps")
+    assert app.get_config().device == "mps"  # Explicit experimental selection.
+
+
+@pytest.mark.parametrize("platform,relative", [("darwin", "bin/python3"), ("win32", "python.exe")])
+def test_packaged_repair_uses_the_platform_runtime(app, tmp_path, monkeypatch, platform, relative):
+    monkeypatch.setattr(sys, "platform", platform)
+    base = tmp_path / "PNC Counter/private python"
+    monkeypatch.setattr("nucleus_analysis.managed_setup.runtime_base", lambda: base)
+    launched, closed = [], []
+    monkeypatch.setattr("nucleus_analysis.desktop_launcher.launch", lambda *a, **k: launched.append((a, k)))
+    monkeypatch.setattr(app.root, "destroy", lambda: closed.append(True))
+    app.setup_sam()
+    assert launched == [((base / relative,), {"setup": True, "preference_file": app.preference_file})]
+    assert closed == [True]
+
+
 def test_redetect_then_cached_launch_skips_probe(app, monkeypatch):
     profile = {"device": "cuda", "name": "New GPU", "runtime": runtime_signature()}
     calls = []
