@@ -11,6 +11,9 @@ Automatic calls are a starting point for human review.
 This README describes the current revision. Version history is in the
 [changelog](CHANGELOG.md).
 
+For algorithm details, reproducibility settings and text you can adapt for a
+paper's Methods section, see the [technical methods guide for v0.7.0](docs/methods-v0.7.0.md).
+
 ## Install on Windows
 
 Download **PNC-Counter-0.7.0-Setup-x64.exe** from
