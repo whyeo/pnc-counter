@@ -1,31 +1,29 @@
 # Implemented workflows and next improvements
 
-For current PNC detection research, completed diagnostics and pending work, see
-the [v0.7 progress tracker](v070-progress.md).
+See the [v0.7 progress tracker](v070-progress.md) for PNC research, completed diagnostics, and pending work.
+Version 0.4 introduced the four workflows below.
+See the [accuracy workflow guide](accuracy-workflow.md) for definitions and limits.
 
-The four requested priorities have implementations in v0.4. See the
-[accuracy workflow guide](accuracy-workflow.md) for definitions and limits.
-
-| Requested priority | Implemented | Remaining scientific/user work |
+| Priority | Available implementation | Remaining work |
 | --- | --- | --- |
-| 1. Reviewed references and accuracy measurements | Explicit verification, manual PNC calls, grouped validation/test references, instance and PNC metrics, count/percentage errors | Review representative biological fields and maintain a genuinely independent held-out set. Synthetic tests do not establish biological accuracy. |
-| 2. Border rules and µm² thresholds | Border policy/margin, ND2/OME calibration, X/Y override, automatic nucleus bounds in µm², physical-area exports | Agree on border/mitotic/damaged-cell inclusion and appropriate area limits. |
-| 3. Uncertainty review queue | Flag/border/cutoff/shape/area priority; filters/navigation; reviewer, notes and verified state | Measure review effort; retain SAM scores if calibrated confidence-based review is needed. Current priorities are heuristics. |
-| 4. Candidate PNC spot counting | Separate mode, touching-spot splitting, size filtering, background subtraction, unique assignment, CSV/labels/overlays | Define biological puncta and validate noise, diffuse signal and projection effects on held-out fields. |
+| Reviewed references and accuracy measurements | Verification, manual PNC decisions, grouped validation/test sets, instance/PNC metrics, and count/percentage errors. | Annotate representative fields. Keep an independent test set. Synthetic tests do not establish biological accuracy. |
+| Border rules and µm² limits | Border policy/margin, ND2/OME calibration, X/Y overrides, physical area limits, and exports. | Define border, mitotic, and damaged-cell inclusion. Select suitable area limits. |
+| Review queue | Flag/border/threshold/shape/area priorities, filters, navigation, reviewer notes, and verification state. | Measure review effort. Retain SAM scores if a calibrated confidence method needs them. Current priorities are heuristics. |
+| Candidate PNC spot counts | Separate mode, touching-spot separation, size filters, background subtraction, unique assignment, CSV, labels, and overlays. | Define biological puncta. Test noise, diffuse signal, and projection effects on independent fields. |
 
-Desktop usability improvements implemented in v0.5 include file/folder drops,
-immediate filename rows, raw previews, remembered channel/time/position choices,
-Advanced settings, cached hardware detection with explicit redetection, automatic
-accelerator selection, model downloads, named progress stages and projection caching.
+Version 0.5 added file/folder drops, immediate filename rows, and raw previews.
+It also added saved channel/time/position choices, Advanced settings, and cached hardware detection with explicit redetection.
+Other additions included automatic device selection, model downloads, progress stages, and projection caching.
+Version 0.7.1 adds Core ML setup by default on Apple silicon, with CPU fallback.
 
-Useful next engineering work:
+Next engineering work:
 
-1. Point/box prompts for model-assisted boundary refinement, keeping polygon
-   editing and explicit acceptance of proposed changes.
-2. Resumable batches, retrying selected failed images, and processing all selected
-   time points/positions (the desktop currently analyzes one saved selection).
-3. Code signing and a separate clean-machine check for the v0.6 Windows installer;
-   optional fully offline PyTorch/model packs for labs without internet access.
-4. Physical spot-size/spacing controls and cross-magnification validation.
-5. Separate 3D segmentation/tracking when projection is insufficient; this
-   changes the measurement definition and needs independent 3D annotations.
+1. Add point/box prompts for proposed boundary corrections.
+   Keep polygon tools and explicit user acceptance.
+2. Add batch resume and retry for selected failed images.
+   Add processing of all selected time points and positions; the desktop currently uses one saved selection.
+3. Add code signing and more clean-machine installation tests.
+   Consider offline PyTorch/model packages for laboratories without internet access.
+4. Add physical spot-size/spacing controls and tests across magnifications.
+5. Add separate 3D segmentation and tracking where projections are insufficient.
+   This changes the measurement definition and needs independent 3D annotations.

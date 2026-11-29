@@ -2,143 +2,157 @@
 
 ## v0.7.1
 
-Version 0.7.1 defaults to macOS Core ML setup with CPU fallback. Build both platforms from the
-same new source commit and tag; do not reuse or move v0.7.0. No Apple signing
-secrets are needed for the existing ad-hoc signed package. Core ML models are
-converted on the user’s Mac from the verified checkpoint, rather than committed
-or shipped as an unvalidated third-party model.
+Version 0.7.1 selects Core ML setup by default on Apple silicon, with CPU fallback.
+Build both platforms from the same source commit and matching tag.
+Do not reuse or move the published v0.7.0 tag.
+The current ad-hoc signed package does not need Apple signing secrets.
+The user's Mac converts the verified checkpoint into Core ML models.
+Do not commit downloaded models or substitute an unvalidated third-party conversion.
 
-The macOS workflow now checks relocated desktop startup, CPU setup, Core ML
-conversion, and actual Core ML/CPU prediction parity. If Core ML setup fails,
-the verifier must complete CPU fallback setup and actual CPU inference. The
-report then marks Core ML as unavailable and CPU fallback as passed. A failure
-of both paths blocks the candidate. The publisher requires one verified path;
-it does not report CPU fallback as successful Core ML inference. Windows keeps its CPU/NVIDIA setup and existing
-ND2/export/maintenance checks. Inspect both platform reports before publication.
-See [Core ML backend](coreml-backend.md) for supported hardware and benchmark
-limitations. Merely changing the version does not publish a release; pushing
-a matching new tag triggers both workflows.
+The macOS workflow tests relocated startup, CPU setup, Core ML conversion, and CPU parity.
+If Core ML setup fails, it must complete actual CPU fallback setup and inference.
+The report then identifies Core ML as unavailable and CPU fallback as passed.
+It keeps the failure reason.
+CPU fallback does not count as successful Core ML inference.
+If neither engine path passes, the candidate fails.
+
+Windows uses CPU/NVIDIA setup and ND2/export/maintenance tests.
+Examine both platform reports before publication.
+See the [Core ML guide](coreml-backend.md) for hardware requirements and test limits.
+A version edit alone does not publish a release.
+A matching tag push starts both builders.
 
 ## Historical v0.7.0 packaging
 
-Version **0.7.0** is already published with its Windows installer. The existing
-tag predates the macOS packaging code. Keep that tag and the published Windows
-assets unchanged. The initial macOS package can be added to the same release,
-with its actual, newer source commit recorded in its own build metadata.
-Do not commit installers, downloaded models or private images.
+The published v0.7.0 Windows tag predates macOS packaging code.
+Keep that tag and its published Windows assets unchanged.
+The initial macOS package used a newer packaging commit.
+Its own build information records that source.
+Do not commit installers, downloaded models, or private images.
 
 ## Add the macOS package to the existing v0.7.0 release
 
-1. Commit and push the macOS source/workflow changes to `main`. The manual
-   workflow must exist on GitHub's default branch before it can be dispatched.
-2. In **Actions → macOS app → Run workflow**, select `main`, set
-   **release_tag** to `v0.7.0`, and leave **publish_assets** off for a candidate.
-3. Inspect its artifact, build provenance and verification report. Test the DMG
-   on a separate Mac, including Finder launch, ND2 analysis and exports.
-4. Run the workflow again from that same source commit, with **release_tag**
-   `v0.7.0` and **publish_assets** selected to build, verify and append the five
-   platform-specific assets. Check that the selected branch has not changed
-   since the candidate run; use an unchanged branch if necessary.
+This procedure describes the original v0.7.0 publication.
+It requires source whose application version is 0.7.0.
+A later-version checkout must use its matching release version instead.
 
-The build uses the selected branch's code. `release_tag` selects the existing
-release/version and does **not** check out the old v0.7.0 tag, which has no macOS
-builder. The macOS build metadata records the actual commit/tree, independently
-of the Windows build. This is an additional package of application version
-0.7.0, not a claim that both platforms were built from the old tag's source.
+1. Commit and push the macOS source and workflow to `main`.
+2. Open **Actions → macOS app → Run workflow**.
+3. Select the v0.7.0 packaging source branch.
+4. Set **release_tag** to `v0.7.0`.
+5. Leave **publish_assets** off for a candidate.
+6. Examine the artifact, source information, and verification report.
+7. Test Finder launch, ND2 analysis, and exports on a separate Mac.
+8. Run the same source again with **publish_assets** selected.
 
-The macOS workflow uses the standard Apple silicon `macos-15` runner, validates
-relocated Python/Tk startup and real CPU SAM inference, and uploads artifacts.
-Its optional publication job uses `GITHUB_TOKEN` with `contents: write`; no
-personal access token or Apple signing secret is needed for the initial ad-hoc
-signed build. Existing Actions policies must allow the referenced GitHub actions
-and the publication job's token permission.
+The manual workflow must exist on GitHub's default branch before dispatch.
+Make sure that the selected branch has not changed between candidate and publication runs.
+The publication run appends five platform-specific assets.
 
-Publication refuses an immutable release or existing macOS asset names, checks
-that build and verification source identities agree, and verifies the DMG hash.
-It appends assets without changing the Windows EXE, its generic sidecars, the
-release body, or the tag. If an upload is interrupted, inspect any partial assets
-before retrying; the workflow will not overwrite them automatically.
+The build uses the selected branch's source.
+The `release_tag` input selects the release/version; it does not check out that tag.
+The old v0.7.0 tag has no macOS builder.
+Mac build information therefore records its actual commit/tree separately from Windows.
+Do not describe both v0.7.0 packages as builds from the old Windows tag.
 
-After upload, add a short macOS note to the release body: Apple silicon, macOS
-14+, guided CPU setup, ad-hoc signed/not notarized, and separate packaging source
-provenance. The website should discover the new DMG from the published release's
-asset list. Before upload it should show only the available Windows download.
-The Hugo listing is generated at build time, so rebuild/redeploy the website
-after the DMG upload. Appending an asset to this repository does not itself
-push a change to the separate website repository.
+The workflow uses the Apple silicon `macos-15` runner.
+The optional publication job uses `GITHUB_TOKEN` with `contents: write`.
+It does not need a personal access token or Apple signing secret for an ad-hoc signed package.
+Actions policies must permit the referenced actions and publication permission.
+
+Publication rejects an immutable release or an existing macOS asset name.
+It compares build and verification source identities and verifies the DMG hash.
+It keeps Windows assets, the release body, and the tag unchanged.
+If an upload stops partway through, examine the partial assets before another attempt.
+The workflow does not overwrite them automatically.
+
+After upload, add a macOS note to the release body.
+Include Apple silicon, macOS 14+, engine setup, signing/notarization status, and actual packaging source.
+The website can then find the DMG in the published asset list.
+Before upload, it must show only downloads that exist.
+
+Hugo creates the release list during the website build.
+Build and deploy the website again after a DMG upload.
+An asset upload to this repository does not push the separate website repository.
 
 ## Future releases built from one source commit
 
-Update the version consistently, commit both platform workflows and push a new
-matching tag, for example:
+1. Update both application version definitions.
+2. Commit both platform workflows with the source.
+3. Create a new matching tag.
+4. Push the branch and tag.
+
+Example:
 
 ```powershell
 git push origin main v0.7.1
 ```
 
-The tag triggers both platform builders. Windows publishes the release after its
-installation/ND2/maintenance checks. macOS produces a verified candidate artifact;
-append it using the manual publication option after the Windows release exists.
-This avoids races between two jobs trying to create/edit one release. Both
-builds can then use the same tagged commit. Pushing `main` alone does not trigger
-the tag workflows. Do not move an existing published tag to new source.
+The tag starts both platform builders.
+Windows publishes after installation, ND2, and maintenance tests pass.
+macOS produces a verified candidate artifact.
+Append the macOS assets after the Windows release exists.
+For matching source, dispatch the macOS workflow from the same tag or unchanged source commit.
+This prevents two builders from trying to create one release at the same time.
+Pushing `main` alone does not start the tag-only builders.
+Do not move a published tag to different source.
 
 ## Release contract
 
-- Stable tag: `vX.Y.Z`, exactly matching `pyproject.toml` and package `__version__`.
-- Installer: `PNC-Counter-X.Y.Z-Setup-x64.exe`.
-- macOS disk image: `PNC-Counter-X.Y.Z-macOS-arm64.dmg`.
-- `SHA256SUMS.txt`: SHA-256 of that exact installer.
-- `build-info.json`: source commit/tree, dirty state, compiler-independent runtime
-  inputs, installer hash, and explicit MATLAB `version: null` / build usage false.
-- `verification.json`: installation, MATLAB inventory, real ND2 analysis/exports
-  and uninstall result. It is produced by the test, not a predeclared success flag.
-- `maintenance-verification.json`: isolated upgrade/repair/cancel and data-preservation results.
-- Changelog: three short bullets from `release-notes.md` in the release body.
+| Item | Requirement |
+| --- | --- |
+| Stable tag | `vX.Y.Z`, matching `pyproject.toml` and package `__version__`. |
+| Windows installer | `PNC-Counter-X.Y.Z-Setup-x64.exe`. |
+| macOS disk image | `PNC-Counter-X.Y.Z-macOS-arm64.dmg`. |
+| `SHA256SUMS.txt` | SHA-256 of the exact Windows installer. |
+| `build-info.json` | Commit/tree, dirty state, compiler-independent runtime inputs, and installer hash. Record MATLAB `version: null` and build usage false. |
+| `verification.json` | Actual installation, MATLAB inventory, ND2/export, and uninstall results. Do not predeclare success. |
+| `maintenance-verification.json` | Isolated upgrade, repair, cancel, and user-data preservation results. |
+| Release body | The three short release bullets from `release-notes.md`. |
 
-macOS uses `macOS-arm64-SHA256SUMS.txt`, `macOS-arm64-build-info.json`,
-`macOS-arm64-verification.json` and `macOS-arm64-release-notes.md`. Its verification
-checks relocated desktop startup and real CPU SAM setup/inference; Windows'
-ND2/export/maintenance report is separate. Do not present the macOS smoke check
-as full ND2 or biological-accuracy validation. Version 0.7.1 also requires
-Core ML setup/parity verification. Automatic macOS processing prefers a verified Core ML model, with CPU
-fallback when it is unavailable. See the [Core ML guide](coreml-backend.md) and
-[historical MPS benchmark](macos-performance.md).
+macOS uses separate `macOS-arm64-SHA256SUMS.txt`, `macOS-arm64-build-info.json`,
+`macOS-arm64-verification.json`, and `macOS-arm64-release-notes.md`.
+Its report covers relocated startup and real CPU setup/inference.
+For v0.7.1, it also records successful Core ML setup/parity or verified CPU fallback.
+Windows ND2/export/maintenance evidence is separate.
+The macOS package test does not establish full ND2 or biological accuracy.
+See the [Core ML guide](coreml-backend.md) and [historical MPS benchmark](macos-performance.md).
 
-The installer includes Python/Tk, the scientific image tools, and pinned official
-SAM code/dependencies. As in the existing installer, first-run setup downloads
-CPU/NVIDIA PyTorch and the selected verified model weights. It is not a fully
-offline PyTorch/model pack.
+The installers include Python/Tk, scientific image tools, and pinned official SAM code/dependencies.
+First-time setup downloads PyTorch and verified model weights.
+This is not a fully offline engine/model package.
 
 ## Local build and release preparation
 
-Commit all source changes first. From a Windows developer checkout:
+Commit all source changes first.
+The following historical v0.7.0 example uses a Windows developer checkout:
 
 ```powershell
 python tools/build_windows.py --bootstrap-compiler --require-clean --tag v0.7.0
 python tools/verify_windows_installer.py dist/PNC-Counter-0.7.0-Setup-x64.exe --setup-sam --expected-commit (git rev-parse HEAD)
 ```
 
-For a MATLAB-free verification, run the second command on a separate Windows
-machine with `--require-no-matlab`. The verifier checks for MATLAB and fails if
-it finds a full installation. It installs into its own test folder, starts the
-installed app with an isolated Python path, opens a public two-channel ND2 fixture,
-analyzes it, checks CSV/JSON/image exports, and uninstalls the test copy.
-It refuses to overwrite an existing PNC Counter installation at a different path.
+Use the matching version for another release.
+For a MATLAB-free test, run the verifier on a separate Windows machine with `--require-no-matlab`.
+The verifier fails if it finds a full MATLAB installation.
+It installs into a private test folder and starts the application with an isolated Python path.
+It opens a public two-channel ND2 fixture, runs analysis, examines exports, and uninstalls the test copy.
+It rejects an existing PNC Counter installation at a different path.
 Private biological images are not uploaded or committed.
 
-The public fixture comes from the ND2 reader's test-data release; its upstream
-SHA-256 and source are pinned in [smoke-sample.json](../installer/windows/smoke-sample.json).
-It tests application functionality, not biological segmentation accuracy.
+The public fixture comes from the ND2 reader's test-data release.
+[smoke-sample.json](../installer/windows/smoke-sample.json) pins its source and SHA-256.
+The fixture tests application operation, not biological segmentation accuracy.
 
-Keep a manually prepared release as a draft until the clean Windows check passes.
-A draft is excluded from public website release lists. The tag workflow publishes
-only after its checks succeed. Prior preview installers remain separate and are
-not renamed to pretend they were built from the stable source.
+Keep a manually prepared release as a draft until the clean-Windows test passes.
+Public website lists exclude drafts.
+Tag workflows publish only after their tests pass.
+Keep older preview installers separate from stable installers.
+Do not rename a preview to imply a stable-source build.
 
-For a future unpublished version, if a hosted build is temporarily unavailable,
-run the same build locally and upload its outputs to a draft release targeting
-the exact source commit. After updating the source version to 0.7.1, for example:
+If a hosted build is temporarily unavailable, build an unpublished version locally.
+Upload the results to a draft that targets the exact source commit.
+Example after a version change to 0.7.1:
 
 ```powershell
 gh release create v0.7.1 --target SOURCE_COMMIT --draft --title "PNC Counter v0.7.1" --notes-file dist/release-notes.md dist/PNC-Counter-0.7.1-Setup-x64.exe dist/SHA256SUMS.txt dist/build-info.json
@@ -146,40 +160,39 @@ gh release create v0.7.1 --target SOURCE_COMMIT --draft --title "PNC Counter v0.
 
 ## GitHub Actions and the website
 
-The existing [Windows installer workflow](../.github/workflows/windows-installer.yml)
-now builds on version-tag pushes and manual dispatch. A mismatched tag fails
-before packaging. It reuses the same Inno Setup settings and pinned runtime/SAM
-inputs. It verifies the installed app on a Windows runner without full MATLAB,
-including CPU SAM setup and a real ND2 export. Only a successful verification
-allows a release to be created. Manual runs prepare drafts; tag pushes publish
-stable releases. Existing stable assets are never silently replaced on reruns.
+The [Windows installer workflow](../.github/workflows/windows-installer.yml) accepts version-tag pushes and manual dispatch.
+A mismatched tag fails before packaging.
+The workflow uses the same Inno Setup settings and pinned runtime/SAM inputs.
+It verifies CPU SAM setup and a real ND2 export without full MATLAB.
+Only successful verification permits release creation.
+Manual runs prepare drafts; tag pushes publish stable releases.
+Reruns do not silently replace published stable assets.
 
-For a future version, commit and push the source. Run **Windows installer**
-manually to prepare its initial draft, or push a matching version tag for a
-stable release once its candidate is verified.
+For a new version, push the source first.
+Run **Windows installer** manually for a draft, or push a matching tag after candidate verification.
 
-To rebuild an existing tag using the latest workflow fixes, run the workflow
-from `main` and set **release_tag** to that tag (for example, `v0.7.0`). The
-workflow checks out the tagged source, records its actual commit, and attaches
-verified outputs to a draft. It leaves the tag unchanged and does not publish
-the draft. A published stable release such as v0.7.0 is protected: the Windows
-workflow refuses to overwrite its assets. Leave this input blank to build the
-selected branch instead, for an unpublished version.
+To rebuild an existing tag with a newer workflow, dispatch from `main` and set **release_tag** to that tag.
+For example, `v0.7.0` selects the tagged source.
+The workflow records the actual commit and adds verified outputs to a draft.
+It keeps the tag unchanged and leaves the draft unpublished.
+A published stable release is protected against asset replacement.
+Leave **release_tag** blank to build the selected branch for an unpublished version.
 
-The website should read GitHub Releases for `whyeo/pnc-counter`, exclude entries
-with `draft` or `prerelease`, and show recent releases by publication date.
-Select the newest available Windows and macOS download independently, so a
-newer Windows-only release does not hide the latest compatible macOS release.
-Use each asset's `browser_download_url` rather than reconstructing its versioned name.
-The published v0.7.0 Windows links are:
+The website must read GitHub Releases for `whyeo/pnc-counter`.
+Exclude `draft` and `prerelease` entries.
+Order recent releases by publication date.
+Select the newest Windows and macOS downloads separately.
+Thus, a newer Windows-only release does not hide the latest macOS download.
+Use each asset's `browser_download_url` instead of reconstructing its filename.
+
+Published v0.7.0 Windows links:
 
 - Release: `https://github.com/whyeo/pnc-counter/releases/tag/v0.7.0`
 - Installer: `https://github.com/whyeo/pnc-counter/releases/download/v0.7.0/PNC-Counter-0.7.0-Setup-x64.exe`
 
-After macOS publication, its DMG asset is
-`PNC-Counter-0.7.0-macOS-arm64.dmg`. The website should show separate
-**Windows (x64)** and **macOS (Apple silicon)** downloads only for assets that
-actually exist in a published release, using each `browser_download_url`.
+The published macOS asset name is `PNC-Counter-0.7.0-macOS-arm64.dmg`.
+Show separate **Windows (x64)** and **macOS (Apple silicon)** downloads only when their published assets exist.
+Use each asset's `browser_download_url`.
 
-The installer is unsigned; code signing remains optional and independent of
-tagging, checksums, and building on GitHub Actions.
+The Windows installer is unsigned.
+Code signing is a separate task from tagging, checksums, and GitHub Actions builds.

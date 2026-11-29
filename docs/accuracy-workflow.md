@@ -1,34 +1,46 @@
 # Accuracy, calibration, review queues, and PNC spots
 
-Version 0.4 adds four workflows. The default remains the original pixel-based
-PNC rule with border nuclei included. These features provide tools for a real
-accuracy study; the repository's MATLAB/SAM outputs are not human ground truth.
+This guide describes reference sets, border rules, review queues, and the separate spot-count method introduced in v0.4.
+These tools help with an accuracy study.
+MATLAB and SAM outputs are not independent human reference annotations.
+The current default PNC method is local enrichment.
+The pixel and spot methods below are separate protocols.
 
 ## 1. Build a verified reference set
 
-Open an analysis in the correction window. Inspect DAPI and PNC signals, correct
-boundaries, reject false detections, and add missed nuclei. Use **Reviewer / note
-/ PNC call** to record your name, reasons, and an optional manual positive or
-negative call. The automatic call remains available.
+1. Open an analysis in the correction window.
+2. Examine the DAPI and PNC signals.
+3. Correct boundaries, reject false detections, and add missed nuclei.
+4. Use **More actions → Reviewer / note** to record your name and reasons.
+5. Select **PNC+** or **PNC−** for a manual decision if necessary.
+6. Select **Checked & next** after you examine the geometry and PNC result.
+7. Resolve all flags before reference export.
 
-Use **Confirm geometry + PNC** on checked nuclei. Multi-selection can confirm
-several after inspection. Resolve flags first. Geometry edits and manual PNC-call
-changes invalidate confirmation. Changing recorded analysis settings also
-requires renewed verification. For a truly empty field, select no nuclei and
-explicitly confirm the empty field with the same button.
+The automatic PNC result remains available.
+You can confirm several selected nuclei after you examine them.
+Geometry edits, manual PNC changes, and recorded setting changes require verification again.
+To confirm an empty field, select no nuclei and use the same confirmation control.
 
-Click **Add verified reference**, choose a reference-set folder, assign a
-**validation** or **test** split, and enter a specimen/acquisition group. Fields
-from one specimen/group must stay in one split. Tune on validation fields and
-evaluate the test set after choosing settings. Group names must reflect the
-experiment's real independence; the app cannot infer specimen relationships.
+To register the field:
 
-Export requires a reviewer name, every detection confirmed, and no unresolved
-flags. It creates a self-contained review revision and registers it in
-`manifest.json`. Image hashes prevent duplicate registrations. Create a new
-reference-set version when revising an already registered image's annotation.
+1. Select **Add verified reference**.
+2. Select a reference-set folder.
+3. Assign a **validation** or **test** split.
+4. Enter a specimen/acquisition group.
 
-Generate predictions normally using the same border protocol, then run:
+Keep fields from one specimen/group in one split.
+Tune settings on validation fields.
+Evaluate the test set only after you select the settings.
+Use group names that identify the experiment's actual independent samples.
+The application cannot infer specimen relationships.
+
+Export requires a reviewer name, confirmation of every detection, and no unresolved flags.
+It creates a complete review revision and registers it in `manifest.json`.
+Image hashes prevent duplicate registrations.
+If you change a registered annotation, create a new reference-set version.
+
+Generate predictions with the same border protocol.
+Then run:
 
 ```powershell
 nucleus-benchmark references/manifest.json results/model-run --split test --output benchmark.json
@@ -36,23 +48,30 @@ nucleus-benchmark references/manifest.json results/model-run --split test --outp
 python tools/benchmark.py references/manifest.json results/model-run --split test --output benchmark.json
 ```
 
-The evaluator matches images by saved projection content without raw files. It
-excludes manually reviewed outputs from prediction discovery and requires one
-prediction per image. It checks reference integrity and rejects split-group
-leakage, missing/ambiguous predictions, and mismatched border rules.
+The evaluator matches saved projection content without raw files.
+It excludes manually reviewed outputs from prediction discovery.
+It requires exactly one prediction per image.
+It rejects damaged references, group overlap between splits, missing or ambiguous predictions, and different border rules.
 
-Reports include one-to-one instance precision/recall/F1, weighted matched IoU
-(`--iou`, default 0.5), nucleus-count MAE, PNC-positive-count MAE, and percentage
-MAE in **percentage points**. Per-image signed errors, matched IDs, settings, and
-source hashes are retained. End-to-end PNC metrics penalize unmatched positive
-predictions as false positives and unmatched positive references as false
-negatives. Wrong matched PNC calls are penalized even when aggregate counts agree.
+Reports contain:
 
-Undefined metrics are JSON `null`. Two empty fields contribute zero count error
-but no invented percentage or perfect F1. Biological accuracy requires human
-references; synthetic test reports only validate the software.
+- One-to-one instance precision, recall, and F1.
+- Weighted matched IoU, with `--iou` default 0.5.
+- Nucleus-count MAE and PNC-positive-count MAE.
+- Percentage MAE in **percentage points**.
+- Signed image errors, matched IDs, settings, and source hashes.
 
-Headless registration is supported:
+End-to-end PNC metrics count unmatched positive predictions as false positives.
+They count unmatched positive references as false negatives.
+Incorrect PNC decisions on matched nuclei also reduce the metrics, even if total counts agree.
+
+Undefined metrics use JSON `null`.
+Two empty fields add zero count error.
+They do not create an artificial percentage or perfect F1.
+Biological accuracy needs human references.
+Synthetic reports test software behavior only.
+
+Headless registration is also available:
 
 ```python
 from nucleus_analysis import ReviewSession
@@ -65,19 +84,23 @@ add_reference(review, "references", split="test", group="specimen-01")
 
 ## 2. Border rules and physical nucleus area
 
-Open **Advanced settings → Nuclei / PNC / Acquisition** in the main app. Border policy is `include`
-(legacy default) or `exclude`. A nucleus touches the border if any pixel is
-within the configured inclusive pixel margin of an edge; zero means the outermost
-row/column. Excluded nuclei keep IDs, geometry, and measurements but are omitted
-from the denominator and positive count. `TouchesBorder`, `ExcludedByBorder`, and
-the quality/manual rejection decision are recorded separately. Manual acceptance
-does not override the border protocol.
+Open **Advanced settings → Nuclei / PNC / Acquisition**.
+The border policy is `include` or `exclude`.
+The legacy default is `include`.
+A nucleus touches the border if any pixel is inside the configured inclusive margin.
+A zero margin identifies the outermost row or column.
 
-Set both minimum and maximum nucleus area in **µm²** to override pixel-area bounds
-for automatic segmentation. Pixel size comes from calibrated ND2 or OME-TIFF
-metadata. Explicit X/Y micrometer sizes override metadata, including non-square
-pixels. Plain TIFFs without calibration need explicit sizes. Missing calibration
-produces an error instead of a guessed scale. `Area_um2` is exported when known.
+An excluded nucleus keeps its ID, geometry, and measurements.
+It does not enter the denominator or positive count.
+Exports record `TouchesBorder`, `ExcludedByBorder`, and quality/manual rejection separately.
+Manual acceptance does not change the border protocol.
+
+Set both minimum and maximum nucleus areas in **µm²** to replace automatic pixel-area limits.
+Pixel size comes from calibrated ND2 or OME-TIFF metadata.
+Explicit X/Y micrometer sizes take priority, including for non-square pixels.
+Plain TIFFs without calibration need explicit sizes.
+Missing calibration gives an error instead of an assumed scale.
+Exports include `Area_um2` when calibration is known.
 
 ```powershell
 python -m nucleus_analysis data --checkpoint models/sam2.1_hiera_tiny.pt --border-policy exclude --min-nucleus-area-um2 50 --max-nucleus-area-um2 600
@@ -85,53 +108,60 @@ python -m nucleus_analysis data --checkpoint models/sam2.1_hiera_tiny.pt --borde
 # --pixel-size-x-um 0.1 --pixel-size-y-um 0.1
 ```
 
-Those numerical areas are examples, not validated settings for every cell line.
-Manual polygons bypass automatic area limits; the queue identifies out-of-range
-objects. Border rules still apply to manual geometry. Border and PNC-mode changes
-can reuse segmentation caches; physical-area changes invalidate caches through
-the effective pixel bounds.
+The numerical limits above are examples.
+They are not validated limits for every cell line.
+Manual polygons bypass automatic area limits.
+The review queue identifies objects outside those limits.
+Border rules still apply to manual geometry.
+
+Border and PNC-mode changes can reuse segmentation caches.
+Physical-area changes invalidate caches through the effective pixel limits.
 
 ## 3. Prioritized review queue
 
-The sidebar filters **all**, **unreviewed**, **uncertain**, **flagged**, or
-**rejected** detections. **Next in review queue** selects and centers the next
-object. Flags take priority, followed by border objects, PNC measurements near
-the cutoff, unusual area/shape, and exclusions. Confirmed objects leave the
-unreviewed/uncertain queues. Reasons are shown beside the selected nucleus.
+Use the side-panel filters **all**, **unreviewed**, **uncertain**, **flagged**, or **rejected**.
+Use the review navigation controls to select and center the next object.
+Priority order is flags, border objects, near-threshold PNC measurements, unusual area/shape, and exclusions.
+Confirmed objects leave the unreviewed and uncertain queues.
+The panel shows the reason beside the selected nucleus.
 
-These are heuristics, not calibrated confidence probabilities. Current caches
-do not retain SAM confidence scores. The pixel cutoff margin defaults to three
-pixels and is configurable; spot mode prioritizes measurements exactly at the
-spot-count cutoff. Notes, reviewer identity, manual PNC overrides, and confirmation
-persist in the CSV and checksummed review document.
+Queue priorities are heuristics, not calibrated confidence probabilities.
+Current caches do not retain SAM confidence scores.
+The pixel-method threshold margin defaults to three pixels and is adjustable.
+Spot mode gives priority to measurements exactly at the spot-count threshold.
+Notes, reviewer identity, manual PNC decisions, and confirmation remain in the CSV and checksummed review document.
 
 ## 4. Separate candidate PNC spot mode
 
-Choose `pnc_mode=spots` in the options dialog or CLI. Pixel mode remains the
-default; its `positive_threshold` is not reinterpreted as spot count. Spot mode
-uses its own `min_spot_count`.
+Select `pnc_mode=spots` in the options dialog or CLI.
+The legacy pixel protocol uses `positive_threshold` as a pixel count.
+Spot mode instead uses its own `min_spot_count`.
+The current default local-enrichment protocol is separate from both methods.
 
 ```powershell
 python -m nucleus_analysis data --checkpoint models/sam2.1_hiera_tiny.pt --pnc-mode spots --min-spot-count 1 --spot-min-area 3 --spot-max-area 500 --spot-min-distance 3
 ```
 
-The detector thresholds the PNC projection, splits touching foreground components
-using distance watershed, and filters candidates by pixel area. Optional Gaussian
-background subtraction (`spot_background_sigma`, default zero/off) happens before
-thresholding and only affects spot mode. Spot area and spacing currently use pixels.
+The detector thresholds the PNC projection.
+It separates touching foreground components with distance watershed, then filters candidates by pixel area.
+Optional Gaussian background subtraction uses `spot_background_sigma`.
+Its default is zero/off.
+It occurs before thresholding and affects spot mode only.
+Spot area and spacing currently use pixels.
 
-Each spot is assigned once using a foreground point nearest its centroid. That
-point must lie inside an accepted nucleus. The smallest accepted nucleus wins
-overlaps deterministically. Outside spots remain exported with `NucleusID=0` and
-do not count toward positivity. Manual PNC overrides remain explicit decisions.
+Each spot receives one assignment through a foreground point nearest its centroid.
+That point must be inside an accepted nucleus.
+At an overlap, the smallest accepted nucleus receives the spot.
+Outside spots remain in exports with `NucleusID=0`.
+They do not contribute to positive status.
+Manual PNC decisions remain explicit overrides.
 
-Outputs retain positive-pixel measurements and add `NumberPNCSpots`, `spots.csv`,
-and `pnc_spots` labels in NPZ. The canvas and exported PNG show spot centers. The
-CSV records area, one-based centroid, assignment anchor, and nucleus ID.
+Outputs keep positive-pixel measurements and add `NumberPNCSpots`, `spots.csv`, and `pnc_spots` labels in NPZ.
+The canvas and exported PNG show spot centers.
+The CSV records area, one-based centroid, assignment anchor, and nucleus ID.
 
-This is a **candidate puncta detector**, not a biologically validated PNC
-detector. Noise, diffuse signal, nearby structures, merged puncta, and projection
-can affect counts. Verify candidates on representative fields and benchmark on
-held-out data before adopting a new positivity rule. Synthetic tests cover
-isolated/touching spots, size/noise filtering, unique assignment, background
-opt-in, manual calls, and saved-review consistency.
+This method finds **candidate puncta**.
+It is not a biologically validated PNC detector.
+Noise, diffuse signal, other structures, merged puncta, and projection can affect counts.
+Examine representative fields and independent test data before you adopt a new positive-status rule.
+Synthetic tests cover isolated/touching spots, size/noise filters, unique assignment, optional background subtraction, manual decisions, and saved-review consistency.

@@ -1,113 +1,136 @@
 # Windows installer and analysis setup
 
-Double-click `PNC-Counter-0.7.0-Setup-x64.exe`, follow the installation pages,
-then leave **Open PNC Counter and complete first-time analysis setup** selected.
-The installer includes a private Python 3.12 runtime, Tk, and the base image tools.
-It supports 64-bit Windows 10/11 without a system Python, Git, compiler, or
-administrator account. It does not change PATH or other Python installations.
+1. Double-click `PNC-Counter-0.7.1-Setup-x64.exe` for v0.7.1.
+2. Follow the installation pages.
+3. Keep **Open PNC Counter and complete first-time analysis setup** selected.
 
-The stable app installs as **PNC Counter**. Version 0.7.0 uses the 1.8x local
-enrichment default and native side-panel review. Preview builds retain their
-separate **PNC Counter Preview** identity, shortcuts and preferences.
+For a newer release, use its matching versioned installer.
+The installer includes private Python 3.12, Tk, and the base image tools.
+It runs on 64-bit Windows 10/11.
+You do not need system Python, Git, a compiler, or an administrator account.
+The installer keeps PATH and other Python installations unchanged.
+
+The stable application name is **PNC Counter**.
+Version 0.7.0 introduced the 1.8x local enrichment default and native side-panel review.
+Preview builds keep separate **PNC Counter Preview** names, shortcuts, and preferences.
 
 ## Upgrade or repair an existing installation
 
-Run the downloaded installer. It detects the registered installation of the
-same edition and displays its version and folder:
+Run the downloaded installer.
+It finds the registered installation of the same edition and shows its version and folder.
 
-- **Older installed version:** asks to upgrade to the downloaded version.
-- **Same installed version:** asks to repair/reinstall the application files.
-- **Newer installed version:** stops; use the matching/newer installer to repair.
-- **No existing installation:** performs the normal first-time installation.
+| Installed version | Installer action |
+| --- | --- |
+| Older | Ask to upgrade to the downloaded version. |
+| The same | Ask to repair or reinstall the application files. |
+| Newer | Stop. Use a matching or newer installer for repair. |
+| No installation | Start normal first-time installation. |
 
-Choose **Yes** to continue or **No** to leave the existing installation unchanged.
-Upgrades and repairs reuse the existing folder, including a custom location.
-Preferences, downloaded models and analysis results are preserved. Repair
-refreshes application files; **Set up / repair SAM** in the app separately repairs
-the PyTorch/SAM engine. Preview installers maintain previews; stable installers
-maintain stable installations. If the other edition is present, setup explains
-that it will remain separate. Machine-wide installs require their matching
-installer/administrator rather than being replaced by a per-user installer.
+Select **Yes** to continue or **No** to keep the existing installation.
+Upgrade and repair reuse the existing folder, including a custom folder.
+They keep preferences, downloaded models, and results.
+Repair replaces application files.
+Use **Set up / repair SAM** inside the application to repair PyTorch/SAM separately.
 
-Silent deployment selects upgrade/repair automatically and still blocks a
-downgrade or an unidentified installed version.
+Preview installers maintain preview installations.
+Stable installers maintain stable installations.
+If the other edition is present, setup explains that it stays separate.
+A machine-wide installation needs its matching installer and administrator.
+A per-user installer does not replace it.
 
-The first-run wizard recommends CPU or a compatible NVIDIA GPU, explains the
-downloads, installs PyTorch and the pinned official Meta SAM 2.1 package, downloads
-the chosen Tiny/Small model, and verifies that the model runs before recording
-successful setup. NVIDIA GPU setup uses the previously validated PyTorch
-2.7.1 / torchvision 0.22.1 CUDA 12.8 combination. CUDA driver capability is checked;
-an unavailable/older driver gets a driver-download link, hardware recheck and CPU
-option. The wizard never installs a driver. Model and scientific thresholds do
-not change just because a different processing device is selected.
+Silent deployment selects upgrade or repair automatically.
+It still blocks a downgrade or an installation whose version cannot be identified.
 
-If PyTorch reports a missing Windows DLL, the wizard links to Microsoft's Visual
-C++ x64 runtime repair/download instructions. This Windows prerequisite may need
-administrator/IT assistance; the application itself installs per user.
+## Set up the analysis engine
 
-PyTorch and weights need an internet connection for initial setup. GPU wheels can
-be several gigabytes; setup may take several minutes. The base application and
-the bundled SAM package install offline. After setup, analysis works offline.
-Details and a log are available if a download fails. **Retry** resumes the pending
-private environment; an unsuccessful setup never replaces the working environment.
+The wizard recommends CPU or a compatible NVIDIA GPU.
+It explains the downloads and installs PyTorch and the pinned official Meta SAM 2.1 package.
+It downloads the selected Tiny/Small model.
+It then tests actual model execution before it saves a successful setup.
 
-You can choose **Set up later** and finish using the Start menu's **PNC Counter
-setup and repair** shortcut or **Advanced settings → Set up / repair SAM**.
-Saved setup is reused on later launches. **Redetect hardware** refreshes usable
-hardware after a driver change; setup and repair can install a different processing
-engine if needed. SAM 3 remains experimental and is not installed by this wizard.
+NVIDIA setup uses PyTorch 2.7.1, torchvision 0.22.1, and CUDA 12.8.
+The wizard examines CUDA driver capability.
+If the driver is unavailable or too old, the wizard gives a driver link, hardware recheck, and CPU option.
+It does not install a driver.
+A device change does not change the selected model or scientific thresholds.
 
-Stable application files are installed under `%LOCALAPPDATA%/Programs/PNC Counter` by
-default. Preferences, models, setup logs and separate analysis environments are
-under `%LOCALAPPDATA%/PNC Counter`. Images/results stay at the paths you choose.
-Preview builds use the corresponding `PNC Counter Preview` directories.
-Uninstall removes application files and shortcuts, preserving these user files.
-Old analysis environments are retained to avoid deleting an environment still in
-use by another window. They may be removed manually after closing the application.
+If PyTorch reports a missing Windows DLL, use the wizard's Microsoft Visual C++ x64 runtime link.
+Runtime repair can need administrator or IT assistance.
+The application itself installs for the current user.
 
-This build is unsigned. Windows may display its publisher/SmartScreen prompt;
-code signing and testing on a separate clean Windows machine are release steps.
+Initial PyTorch and model downloads need internet access.
+GPU packages can use several gigabytes.
+Setup can take several minutes.
+The base application and bundled SAM package install offline.
+Analysis works offline after engine setup.
 
-The installer also includes the current README, changelog, manual-review guide
-and this installation guide. Saved review exports contain the threshold, manual
-decisions and spatial-number-to-mask-ID mapping.
+If a download fails, open the details and saved log.
+**Retry** continues with the pending private environment.
+A failed setup keeps the previous working environment.
+
+To defer installation, select **Set up later**.
+To continue later, use **PNC Counter setup and repair** from the Start menu.
+You can also select **Advanced settings → Set up / repair SAM**.
+The application reuses saved setup on later launches.
+After a driver change, use **Redetect hardware**.
+Use setup and repair to install a different engine when necessary.
+The wizard does not install experimental SAM 3.
+
+## Files and installation limits
+
+The default application folder is `%LOCALAPPDATA%/Programs/PNC Counter`.
+Preferences, models, setup logs, and private environments use `%LOCALAPPDATA%/PNC Counter`.
+Images and results stay at your selected paths.
+Preview builds use the corresponding `PNC Counter Preview` folders.
+
+Uninstall removes application files and shortcuts.
+It keeps user files.
+Old analysis environments remain because another window can still use them.
+Close the application before you remove an old environment manually.
+
+This build is unsigned.
+Windows can show a publisher or SmartScreen prompt.
+Code signing and a separate clean-Windows test remain release tasks.
+
+The installer includes the README, changelog, manual-review guide, and this guide.
+Saved review exports contain the threshold, manual decisions, and display-number-to-mask-ID mapping.
 
 ## Building the installer
 
-From a Windows checkout with the development dependencies installed:
+Install the development dependencies in a Windows checkout.
+Then run:
 
 ```powershell
 python tools/build_windows.py --bootstrap-compiler
 ```
 
-For a local development preview, use a checkout with a `.dev` version, commit
-the source first and use:
+For a development preview, use a checkout with a `.dev` version.
+Commit the source first, then run:
 
 ```powershell
 python tools/build_windows.py --preview --require-clean --bootstrap-compiler
 ```
 
-For version 0.7.0.dev7 this produces
-`dist/preview/0.7.0.dev7/PNC-Counter-0.7.0.dev7-Preview-Setup-x64.exe`, with
-`SHA256SUMS.txt`, `build-info.json` and `release-notes.md` beside it. Older
-preview files are preserved. A `.dev` preview cannot create a stable version tag.
+The v0.7.0.dev7 example creates `dist/preview/0.7.0.dev7/PNC-Counter-0.7.0.dev7-Preview-Setup-x64.exe`.
+It also creates `SHA256SUMS.txt`, `build-info.json`, and `release-notes.md`.
+Older preview files stay available.
+A `.dev` preview cannot create a stable version tag.
 
-Alternatively install Inno Setup yourself and supply
-`--inno "C:/Program Files (x86)/Inno Setup 6/ISCC.exe"`. Use `--prepare-only` to
-prepare and smoke-check the private runtime without compiling the installer.
-The compiler bootstrap is a developer build step, not something end users run.
+You can install Inno Setup separately and supply `--inno "C:/Program Files (x86)/Inno Setup 6/ISCC.exe"`.
+Use `--prepare-only` to prepare and test the private runtime without an installer compilation.
+Only developers run the compiler bootstrap.
 
-For release builds, commit the source and add `--require-clean --tag v0.7.0`.
-This embeds the source commit/tree and emits `SHA256SUMS.txt`, `build-info.json`
-and short release notes alongside the versioned installer. The existing GitHub
-workflow builds on matching version tags and verifies setup/ND2 exports before
-attaching the release assets. See [release preparation](releases.md).
+For the v0.7.0 release example, commit the source and add `--require-clean --tag v0.7.0`.
+Use the matching tag for other versions.
+The build records the source commit/tree and creates checksums, build information, and release notes.
+GitHub Actions builds matching version tags and tests setup and ND2 exports before publication.
+See [release preparation](releases.md).
 
-The builder verifies pinned SHA-256 hashes for the portable CPython distribution,
-official SAM source and compiler. Base scientific versions are constrained to
-the validated versions. It converts SAM to a pure Python wheel with the optional
-CUDA extension disabled, bundles its small dependencies and original licenses,
-and writes a runtime/wheel manifest plus installed-package inventory.
+The builder verifies pinned SHA-256 hashes for portable CPython, official SAM source, and the compiler.
+Scientific packages use the validated version constraints.
+The builder creates a pure Python SAM wheel with its optional CUDA extension disabled.
+It includes small dependencies and original licenses.
+It records runtime and wheel information and the installed-package inventory.
 
 See [build-lock.json](../installer/windows/build-lock.json),
 [constraints.txt](../installer/windows/constraints.txt), and
@@ -116,5 +139,5 @@ See [build-lock.json](../installer/windows/build-lock.json),
 Primary upstream documentation:
 [portable CPython](https://github.com/astral-sh/python-build-standalone),
 [PyTorch version commands](https://pytorch.org/get-started/previous-versions/),
-[SAM installation](https://github.com/facebookresearch/sam2/blob/main/INSTALL.md),
+[SAM installation](https://github.com/facebookresearch/sam2/blob/main/INSTALL.md), and
 [Inno Setup](https://jrsoftware.org/inno-setup).

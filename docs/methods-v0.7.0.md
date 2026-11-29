@@ -1,21 +1,25 @@
 # PNC Counter v0.7.0: technical methods and manuscript text
 
-This guide describes the **local-enrichment protocol** in PNC Counter v0.7.0,
-algorithm identifier `raw-3x3-median-local-ring-v1`. It complements the
-[user README](../README.md). The reference implementation is the
-[v0.7.0 source](https://github.com/whyeo/pnc-counter/tree/v0.7.0), commit
-`13234c713e04aad0c76c72538d16bff8954f65f3`.
+This guide describes the v0.7.0 local-enrichment protocol.
+Its algorithm identifier is `raw-3x3-median-local-ring-v1`.
+Read it with the [user README](../README.md).
+The reference implementation is the [v0.7.0 source](https://github.com/whyeo/pnc-counter/tree/v0.7.0),
+commit `13234c713e04aad0c76c72538d16bff8954f65f3`.
+Version 0.7.1 keeps this PNC method and adds a macOS engine option.
+See the [Core ML guide](coreml-backend.md) for that engine and its verification limits.
 
-The output is a count of PNC-positive and PNC-negative **nuclei**, used as a proxy
-for cells. The program does not segment whole cells. It combines pretrained SAM
-nucleus segmentation with deterministic PNC candidate extraction and a local raw
-intensity ratio; it does not train a PNC classifier or use SAM to identify PNCs.
+The program counts PNC-positive and PNC-negative **nuclei** as a proxy for cells.
+It does not segment whole cells.
+Pretrained SAM finds nucleus boundaries.
+Deterministic candidate extraction and a local raw-intensity ratio identify candidate PNCs.
+The program does not train a PNC classifier or use SAM to identify PNCs.
 
 ## Text to adapt for a manuscript
 
-Use the following paragraph only if it matches the analysis actually performed.
-Replace the threshold, model or processing description if different settings were
-used; saved preferences and imported protocols can override the defaults.
+Use the example below only if it describes your actual analysis.
+Change the version, threshold, model, and processing description when your settings differ.
+Saved preferences and imported protocols can replace defaults.
+The manuscript examples keep conventional scientific wording.
 
 > Images were analyzed using PNC Counter v0.7.0
 > (https://github.com/whyeo/pnc-counter), using its local-enrichment protocol.
@@ -37,7 +41,8 @@ used; saved preferences and imported protocols can override the defaults.
 > 100 times the number of positive nuclei divided by the total number of included
 > positive and negative nuclei.
 
-Add a sentence describing the review you actually performed, for example:
+Describe the review that you actually performed.
+For example:
 
 > Nuclear boundaries and PNC assignments were inspected by [reviewer(s)] using
 > [review procedure]. [Corrections and exclusion criteria] were applied, and
@@ -45,80 +50,82 @@ Add a sentence describing the review you actually performed, for example:
 > threshold was [value or prespecified rule] and was [held constant across the
 > comparison / varied as described].
 
-Also report the cell line/specimen, PNC marker and staining protocol, microscope,
-objective, acquisition settings, pixel size, Z sampling, sampling strategy,
-biological replicates and statistical analysis. These are experiment-specific
-details and cannot be inferred from the software version. Cite the SAM 2 paper
-alongside PNC Counter; see [citations](#citations).
+Also report the specimen/cell line, PNC marker, staining, microscope, objective, and acquisition settings.
+Include pixel size, Z sampling, sampling strategy, biological replicates, and statistical analysis.
+The software version cannot supply these experiment-specific details.
+Cite SAM 2 with PNC Counter; see [citations](#citations).
 
 ## Algorithm
 
 ### 1. Select channels and form projections
 
-ND2 files are read with `nd2`; TIFF files are read with `tifffile`. The selected
-time index and position index are processed separately, with explicit nuclear
-and PNC channel assignments. For a stack with raw nuclear intensity D and marker
-intensity I:
+The program reads ND2 files with `nd2` and TIFF files with `tifffile`.
+It processes the selected time and position separately.
+The user assigns nuclear and PNC channels explicitly.
+For raw nuclear intensity D and marker intensity I:
 
 ```text
 Dmax(y,x) = max_z D(z,y,x)
 Imax(y,x) = max_z I(z,y,x)
 ```
 
-A single-plane input is the corresponding special case. The nuclear maximum
-projection is rescaled using its minimum and maximum to the range 0–255, with
-rounding to the nearest integer (halves upward). A constant nuclear projection
-maps to zero. The marker projection retains the input intensity scale; display
-contrast adjustments do not change these measurements.
+A single plane is a special case of this projection.
+The nuclear maximum projection uses its minimum and maximum to scale intensities to 0–255.
+Rounding uses the nearest integer, with halves upward.
+A constant nuclear projection becomes zero.
+The marker projection keeps the input intensity scale.
+Display contrast does not change these measurements.
 
-The enrichment protocol is a **2D projection method**. It does not require a spot
-to persist across Z planes, fit a 3D object, subtract camera offset, normalize by
-exposure, or calibrate against external negative controls. Projection can combine
-signal from different depths, which should be considered during review.
+Local enrichment is a **2D projection method**.
+It does not require persistence across Z planes or a fitted 3D object.
+It does not subtract camera offset, normalize exposure, or calibrate against external negative controls.
+Projection can combine signals from different depths.
+Consider this effect during review.
 
 ### 2. Segment nuclei
 
-The nuclear projection is repeated across three RGB channels and passed to the
-SAM 2 automatic mask generator using SAM 2.1 weights. The default is Tiny;
-other selected backends/models must be reported explicitly. The SAM 2 model is
-loaded with `apply_postprocessing=False`; the generator uses
-`min_mask_region_area=0` and uncompressed run-length mask output. Other upstream
-generator options use the defaults of the pinned SAM source.
+The program repeats the nuclear projection across three RGB channels.
+It sends that image to the SAM 2 automatic mask generator with SAM 2.1 weights.
+Tiny is the default model.
+Report any other selected backend or model.
+The loader uses `apply_postprocessing=False`.
+The generator uses `min_mask_region_area=0` and uncompressed run-length output.
+Other generator options use the pinned SAM source defaults.
 
-Generated masks are filtered by the configured nuclear area range. During
-initial analysis, masks are considered in ascending area order. A mask is
-suppressed when more than the configured fraction of its pixels overlaps
-already accepted mask pixels. Quality rejection and border exclusion follow the
-selected protocol. The default has no quality classifier and includes
-border-touching nuclei. Users can correct masks during review.
+The program filters generated masks by the configured nucleus-area range.
+Initial analysis considers masks in ascending area order.
+It suppresses a mask if its overlap with already accepted pixels exceeds the configured fraction.
+Quality rejection and border exclusion use the selected protocol.
+The default has no quality classifier and includes border-touching nuclei.
+Users can correct masks during review.
 
-These nucleus settings are separate from PNC enrichment: adjusting the PNC
-slider does not rerun SAM or repair a nuclear boundary.
+Nucleus settings are separate from PNC enrichment.
+A PNC-slider change does not run SAM again or correct a nucleus boundary.
 
 ### 3. Propose candidate regions
 
-Candidate extraction is performed independently within each included nucleus.
-Overlapping mask pixels are assigned preferentially to the smaller mask, with
-mask ID breaking ties. The following operations describe candidate **proposal**;
-its background and residual-width estimates are distinct from the final
-annular enrichment measurement.
+The program extracts candidates separately inside each included nucleus.
+At an overlap, the smaller mask owns the pixels.
+Mask ID resolves equal-area ties.
+The background and residual-width estimates below belong to candidate **proposal**.
+They are separate from the final annular enrichment measurement.
 
-Let p_x and p_y be pixel sizes in micrometers per pixel. Per-axis Gaussian
-standard deviations, in pixels, are:
+Let p_x and p_y be pixel sizes in micrometers per pixel.
+The per-axis Gaussian standard deviations are:
 
 ```text
 small sigma_i = clip(0.10 / p_i, 0.5, 4)
 broad sigma_i = clip(1.50 / p_i, 4, 40)        i ∈ {x,y}
 ```
 
-Without calibration, small sigma is 0.9 pixels and broad sigma is 10 pixels on
-both axes. Explicit X/Y pixel-size settings take precedence over metadata.
+Without calibration, small sigma is 0.9 pixels and broad sigma is 10 pixels on both axes.
+Explicit X/Y pixel sizes take priority over metadata.
 
-A one-pixel erosion defines the interior reference region; if fewer than eight
-pixels remain, the full mask is used for the proposal reference. Pixels between
-its 20th and 80th raw-intensity percentiles, inclusive, define a trimmed reference
-mask W. Its median is the nuclear reference b. Normalized Gaussian filtering is
-used so pixels outside a weight mask contribute neither intensity nor weight:
+A one-pixel erosion defines the interior reference region.
+If fewer than eight pixels remain, the proposal uses the full mask as its reference.
+The trimmed reference mask W includes raw intensities from the 20th through 80th percentiles.
+Its median is the nuclear reference b.
+Normalized Gaussian filters exclude intensity and weight from pixels outside their weight mask:
 
 ```text
 S = G_small(Imax × M) / G_small(M)
@@ -126,108 +133,114 @@ B = G_broad(Imax × W) / G_broad(W)
 R = S − B                                  within the owned nuclear mask M
 ```
 
-For either normalized filter, weight ≤1e−9 falls back to b; Gaussian boundaries
-use zero extension. Define epsilon as the larger of 1e−6 times the nuclear
-maximum intensity and 1e−12. The proposal normalizer is max(b, epsilon). A robust
-residual width w is 1.4826 times the median absolute deviation of Imax − S in the
-interior reference region, bounded below by epsilon. It is a reference-variation
-estimate, not a calibrated instrument-noise measurement.
+For either filter, weight ≤1e−9 uses b as a fallback.
+Gaussian boundaries use zero extension.
+Epsilon is the larger of 1e−6 times nuclear maximum intensity and 1e−12.
+The proposal normalizer is max(b, epsilon).
 
-Local maxima of positive R are extracted with the configured minimum separation
-(default 3 pixels; scikit-image's `peak_local_max`, without border exclusion).
-Seeds are retained when:
+Residual width w is 1.4826 times the median absolute deviation of Imax − S in the interior reference.
+Epsilon is its lower bound.
+This estimates reference variation; it does not measure calibrated instrument noise.
+
+The program finds local maxima of positive R with the configured minimum separation.
+The default is 3 pixels.
+It uses scikit-image's `peak_local_max` without border exclusion.
+Seeds must meet this condition:
 
 ```text
 R(seed) ≥ max(w, 0.005 × normalizer)
 ```
 
-Marker-controlled watershed of −R partitions the part of the nucleus where
-R ≥ max(0.25w, 0.001 × normalizer). Within each partition, the seed-connected
-8-connected region above the larger of this growth floor and 15% of the seed
-response is retained as fixed candidate support. Only measured candidate regions
-with area **at least 3 pixels** enter the raw-ratio measurement. Other extracted
-peaks can remain in the candidate export as discarded proposals.
+Marker-controlled watershed of −R partitions the nucleus where R ≥ max(0.25w, 0.001 × normalizer).
+Each partition keeps the seed-connected, 8-connected region above its growth limit.
+That limit is the larger of the growth floor and 15% of the seed response.
+This fixed region is the candidate support.
+Only regions with **at least 3 pixels** enter the raw-ratio measurement.
+Other peaks can remain in the export as discarded proposals.
 
-This extraction step means that lowering the enrichment slider cannot recover a
-location absent from the prepared proposals. The configurable `spot_min_area`,
-`spot_max_area`, `min_spot_count` and sensitivity settings used by other protocols
-do not replace the fixed area eligibility or one-candidate rule of this protocol.
+A lower enrichment threshold cannot recover a location absent from the prepared proposals.
+Other protocols use configurable `spot_min_area`, `spot_max_area`, `min_spot_count`, and sensitivity settings.
+Those settings do not replace this protocol's fixed area eligibility and one-candidate rule.
 
 ### 4. Measure raw local enrichment
 
-For candidate seed c, the central window C_c is the nine raw pixels in its
-3 × 3 neighborhood. The surrounding reference A_c uses integer pixel offsets
-satisfying:
+For seed c, central window C_c contains the nine raw pixels in its 3 × 3 neighborhood.
+Reference A_c contains integer pixel offsets that meet:
 
 ```text
 12 ≤ sqrt((delta_y / small_sigma_y)^2 + (delta_x / small_sigma_x)^2) ≤ 20
 ```
 
-Only offsets inside the image and inside the **one-pixel-eroded selected nuclear
-mask** are included. Erosion uses SciPy's default cross-shaped neighborhood. The
-annulus is not percentile-trimmed, is not the whole-nucleus median, and does not
-remove other bright candidate regions. Pixels owned by another overlapping mask
-are flagged but remain in the reference if they satisfy the selected mask's
-annulus/interior rule.
+Offsets must be inside the image and the **one-pixel-eroded selected nuclear mask**.
+Erosion uses SciPy's default cross-shaped neighborhood.
+The reference is an annulus, not a percentile-trimmed or whole-nucleus median.
+It does not remove other bright candidates.
+Pixels owned by another overlapping mask can remain if they meet the selected mask's annulus/interior rule.
+Those pixels produce an overlap warning.
 
-When neither small sigma is clipped, this corresponds approximately to inner
-and outer radii of 1.2 and 2.0 micrometers. With the pixel-scale fallback, the
-radii are 10.8 and 18 pixels. A discrete ring need not have the same sample count
-at every calibration or boundary.
+If neither small sigma is clipped, inner and outer radii are approximately 1.2 and 2.0 micrometers.
+Pixel-scale fallback uses radii of 10.8 and 18 pixels.
+Discrete rings can have different sample counts at different calibrations and boundaries.
 
 ```text
 E_c = median(Imax[C_c]) / median(Imax[A_c])
 ```
 
-A candidate is eligible only if all nine central pixels are inside the selected
-nucleus and owned by it, its seed has that owner, the annulus has at least
-64 pixels, and its reference median is finite and greater than zero. Ineligible
-candidates have no measured enrichment ratio and cannot pass the threshold.
+A candidate is eligible only when all these conditions are true:
 
-The raw 3 × 3 peak is also exported, but the **median**, not the peak, determines
-E_c. Reference variation is exported as 1.4826 × MAD of the ring samples; it is
-not the divisor in this ratio. The integrated proposal score is retained as
-`ProposalScore` and is not the final enrichment score.
+- All nine central pixels are inside, and owned by, the selected nucleus.
+- The seed has the same owner.
+- The annulus has at least 64 pixels.
+- The reference median is finite and greater than zero.
 
-Reference samples are divided into eight angular sectors. Fewer than four
-samples in any sector generates a one-sided-reference warning. Other warnings
-include missing calibration, overlap with another mask owner and fewer than
-three raw-support pixels in the proposal diagnostic. These warnings **do not
-veto an otherwise eligible candidate**. Current local-enrichment flags do not
-constitute a complete artifact or saturation screen.
+An ineligible candidate has no measured enrichment ratio and cannot pass the threshold.
+The export also records the raw 3 × 3 peak.
+The **median**, rather than that peak, determines E_c.
+Reference variation is 1.4826 × MAD of ring samples.
+It is not the ratio divisor.
+`ProposalScore` records the integrated proposal score, not final enrichment.
+
+The reference samples form eight angular sectors.
+Fewer than four samples in any sector produces a one-sided-reference warning.
+Other warnings identify missing calibration, another mask owner, and fewer than three diagnostic raw-support pixels.
+These warnings **do not reject an otherwise eligible candidate**.
+The flags are not a complete artifact or saturation screen.
 
 ### 5. Classify and review nuclei
 
-An eligible candidate passes if E_c ≥ T, inclusively, with default T = **1.8**.
-Selected candidates are assigned once to an included nucleus by a support anchor
-pixel nearest their support centroid, preferring the smallest containing nucleus.
-A nucleus is automatically positive when it has at least one assigned passing
-candidate. The largest eligible candidate ratio is exported as `PNCEnrichment`.
+An eligible candidate passes when E_c ≥ T.
+The default T is **1.8**, with an inclusive comparison.
+Each selected candidate receives one nucleus assignment.
+Its anchor is the support pixel nearest the support centroid.
+If several included nuclei contain that anchor, the smallest nucleus receives the candidate.
+A nucleus is automatically positive if it has at least one assigned passing candidate.
+`PNCEnrichment` records its largest eligible candidate ratio.
 
-Included nuclei without a passing candidate are automatically negative, including
-nuclei with no candidate or unsupported references. Their measurement status
-(`no_candidate` or `unsupported`) should therefore be inspected before treating
-an automatic negative as biological evidence of absence. Review flags on the
-nucleus describe its best-scoring eligible candidate; inspect the full candidate
-table for the other candidates' flags.
+An included nucleus without a passing candidate is automatically negative.
+This includes nuclei with no candidate or unsupported references.
+Examine `no_candidate` and `unsupported` status before you interpret a negative result as biological absence.
+Nucleus-level flags describe the highest-scoring eligible candidate.
+Examine the full candidate table for flags on other candidates.
 
-The slider reuses cached candidate geometry and raw measurements. Editing nuclear
-geometry requires remeasurement. A manual PNC-positive or PNC-negative override
-takes precedence over the automatic call. Excluding a nucleus removes it from
-the denominator; marking it PNC-negative keeps it in the denominator.
+The slider reuses fixed candidate geometry and raw measurements.
+A nucleus-geometry edit requires new measurements.
+Manual positive or negative decisions take priority over automatic results.
+Exclusion removes a nucleus from the denominator.
+A PNC-negative decision keeps it in the denominator.
 
 ```text
 PNC-positive percentage = 100 × N_positive / (N_positive + N_negative)
 ```
 
-If no nuclei are included, percentage is undefined and exported as null. Manual
-reviews are saved as new revisions preserving the original analysis, masks,
-configuration, overrides and correction history.
+If no nuclei are included, percentage is undefined and the export uses null.
+A saved review creates a new revision.
+It keeps the original analysis, masks, settings, manual decisions, and correction history.
 
 ## Parameters to report
 
-These are fresh `AnalysisConfig` defaults, not a claim about any particular
-saved analysis. Use the actual configuration in the final reviewed export.
+The table gives fresh `AnalysisConfig` defaults.
+It does not describe every saved analysis.
+Use the actual configuration from the final reviewed export.
 
 | Parameter | v0.7.0 default / behavior |
 | --- | --- |
@@ -249,8 +262,9 @@ saved analysis. Use the actual configuration in the final reviewed export.
 
 ## Reproducibility and data for a paper
 
-Archive the raw images and the **final reviewed analysis directory**, together
-with the versioned installer/source and its checksum. Relevant exports are:
+Keep the raw images and **final reviewed analysis folder**.
+Also keep the versioned installer/source and its checksum.
+Use these exports:
 
 | File | Relevant information |
 | --- | --- |
@@ -262,70 +276,70 @@ with the versioned installer/source and its checksum. Relevant exports are:
 | `nucleus_numbering.csv` | Spatial display numbers mapped to persistent mask IDs |
 | `visualization.png` and review records | Inspection overlay and, for reviewed revisions, correction history |
 
-The ordinary CSV centroid coordinates are one-based X/Y pixels. Candidate
-`SeedY`/`SeedX` are zero-based array coordinates and `AnchorPixel` is a zero-based
-row-major flat index. Use `MaskID`, not display order, to join per-nucleus records
-within a revision; geometry changes can alter spatial numbering.
+Ordinary CSV centroids use one-based X/Y pixels.
+Candidate `SeedY`/`SeedX` use zero-based array coordinates.
+`AnchorPixel` is a zero-based, row-major flat index.
+Use `MaskID` to join nucleus records within a revision.
+Geometry changes can alter display order and spatial numbers.
 
-Record the checkpoint name and SHA-256, SAM source revision, CPU/GPU device and
-runtime versions. The project's SAM setup pins source revision
-`2b90b9f5ceec907a1c18123530e92e794ad901a4`; the Tiny checkpoint
-`sam2.1_hiera_tiny.pt` has expected SHA-256
+Record the checkpoint name, SHA-256, SAM source revision, processing device, and runtime versions.
+The project pins SAM revision `2b90b9f5ceec907a1c18123530e92e794ad901a4`.
+Tiny checkpoint `sam2.1_hiera_tiny.pt` has expected SHA-256
 `7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69`.
-Verify the actual installation, especially for custom source setups. Installer
-build provenance and setup/cache records supplement the analysis export; not
-every run records all environment details in one file.
+Verify the actual installation, especially for custom source setups.
+Installer, setup, and cache records add information to the analysis export.
+One export file does not necessarily contain all environment details.
 
-A batch command using the default local-enrichment decision is:
+This batch command uses the default local-enrichment decision:
 
 ```powershell
 nucleus-analysis path/to/images --recursive --output results --backend sam2 --sam2-model tiny --checkpoint models/sam2.1_hiera_tiny.pt --device cpu --pnc-mode enrichment --pnc-enrichment-threshold 1.8 --save-config protocol.json
 ```
 
-The exported protocol contains configuration, not the model or a replacement for
-the original images. Report a common threshold or the actual threshold-selection
-rule across compared conditions. If comparing biological groups, report
-per-image counts and biological replicates; pooled nuclei alone do not establish
-independent biological replication. The app calculates counts/percentages, not a
-statistical significance test.
+A protocol export contains settings.
+It does not contain the model or replace original images.
+Report the common threshold or actual threshold-selection rule for each comparison.
+For biological groups, report image-level counts and biological replicates.
+Pooled nuclei alone do not establish independent biological replication.
+The application calculates counts and percentages, not statistical significance.
 
 ## Interpretation and validation scope
 
-The 1.8 threshold is an operational starting point approved for human-vetted
-counts. It is not a calibrated biological probability or an established 95%
-accuracy result. Local ratios reduce dependence on overall brightness, but do
-not guarantee invariance to staining, exposure, additive camera offset,
-saturation or changes in reference composition. Even multiplicative rescaling
-preserves a ratio only for fixed measurements without clipping or quantization
-effects; candidate extraction need not be invariant to every image change.
+The 1.8 threshold is a starting point for human-reviewed counts.
+It is not a calibrated biological probability or an established 95% accuracy result.
+Local ratios reduce dependence on overall brightness.
+They do not guarantee independence from staining, exposure, camera offset, saturation, or reference composition.
+Multiplicative rescaling preserves a fixed ratio only without clipping or quantization effects.
+Candidate extraction can still change with image changes.
 
-A bright structure can pass without being a PNC, and a weak or unproposed PNC can
-be missed. A reference ring may contain other structures or have poor angular
-coverage. Region supports are algorithmic proposal regions, not validated PNC
-boundaries; their pixel areas should not be presented as validated PNC sizes.
-SAM's pretrained weights and software tests do not establish biological
-classification accuracy for a new experiment. Report study-specific assessment
-against reviewed annotations separately from this algorithm description.
+A bright non-PNC structure can pass.
+A weak PNC or a PNC outside the proposals can be missed.
+A reference ring can contain other structures or have poor angular coverage.
+Candidate supports are algorithmic proposal regions, not validated PNC boundaries.
+Do not present their pixel areas as validated PNC sizes.
+
+Pretrained SAM weights and software tests do not establish classification accuracy for a new experiment.
+Report study-specific comparisons with reviewed annotations separately from this algorithm description.
 
 ## Citations
 
-For the software, cite the actual version and repository, for example:
+Cite the actual software version and repository.
+Example for v0.7.0:
 
 > PNC Counter, version 0.7.0. https://github.com/whyeo/pnc-counter/tree/v0.7.0.
 > Source commit 13234c713e04aad0c76c72538d16bff8954f65f3. Accessed [date].
 
-For the default nucleus model, cite Ravi et al., *SAM 2: Segment Anything in
-Images and Videos* (2024),
-[arXiv:2408.00714](https://arxiv.org/abs/2408.00714), and identify the
-[official SAM 2.1 checkpoint/source](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4).
-This attribution concerns the segmentation model; it is not a publication or
-validation claim for the PNC enrichment method. If a different backend is used,
-replace the model description and citation accordingly.
+For the default nucleus model, cite Ravi et al., *SAM 2: Segment Anything in Images and Videos* (2024),
+[arXiv:2408.00714](https://arxiv.org/abs/2408.00714).
+Identify the [official SAM 2.1 checkpoint/source](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4).
+That citation identifies the segmentation model.
+It does not establish publication or validation of the PNC enrichment method.
+If you use another backend, change the model description and citation.
 
 ## Implementation map
 
-The following files implement the stages described above. For immutable source,
-use the v0.7.0 tag linked at the top of this guide.
+These files implement the stages above.
+Use the v0.7.0 tag at the start of this guide for immutable source.
 
 - [Image reading and projection](../src/nucleus_analysis/imaging.py)
 - [SAM segmentation](../src/nucleus_analysis/segmentation.py)

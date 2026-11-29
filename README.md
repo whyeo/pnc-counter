@@ -1,156 +1,196 @@
 # PNC Counter
 
-PNC Counter is a Python desktop application for finding nuclei and counting cells
-with perinucleolar compartments (PNCs) in Nikon ND2 and multichannel TIFF images.
-SAM finds the nucleus boundaries; **local enrichment** measures candidate PNC
-brightness relative to the surrounding nucleoplasm.
+PNC Counter finds nuclei and counts cells with perinucleolar compartments (PNCs).
+It reads Nikon ND2 files and multichannel TIFF files.
+SAM finds the nucleus boundaries.
+The local enrichment method compares PNC-marker intensity with the surrounding nucleoplasm.
 
 **Version 0.7.1.** The default local enrichment threshold is **1.8x**.
-Automatic calls are a starting point for human review.
+Review the automatic results before you use the counts.
 
-This README describes the current revision. Version history is in the
-[changelog](CHANGELOG.md).
+This guide describes the current application.
+See the [changelog](CHANGELOG.md) for version history.
+See the [technical methods guide](docs/methods-v0.7.0.md) for the v0.7.0 enrichment algorithm and manuscript examples.
 
-For algorithm details, reproducibility settings and text you can adapt for a
-paper's Methods section, see the [technical methods guide for v0.7.0](docs/methods-v0.7.0.md).
+## Terms
+
+| Term | Meaning in this application |
+| --- | --- |
+| Nucleus | The counted object. Nucleus counts are a proxy for cell counts. |
+| Mask | The image pixels assigned to one nucleus. |
+| Candidate PNC | A proposed image region that needs measurement and review. |
+| Local enrichment | The central raw-intensity median divided by the local reference median. |
+| Checkpoint | The file that contains trained model weights. |
+| CPU fallback | CPU setup or selection when a verified Core ML engine is unavailable. |
+| Revision | A separately saved analysis with review changes. |
 
 ## Install on Windows
 
 Download **PNC-Counter-0.7.1-Setup-x64.exe** from
-[GitHub Releases](https://github.com/whyeo/pnc-counter/releases), when the
-verified Windows build is available. Each platform publishes after its checks pass.
+[GitHub Releases](https://github.com/whyeo/pnc-counter/releases) when the verified build is available.
+Each platform publishes after its required checks pass.
 
-1. Double-click the installer and follow the setup pages.
-2. Open **PNC Counter** from the Start menu. Python is included; you do
-   not need to install Python or run terminal commands.
-3. Follow the first-run analysis setup to install PyTorch/SAM and download the
-   selected nucleus model. Choose CPU or the recommended compatible NVIDIA GPU.
-   This step needs internet access and can take several minutes. Saved setup is
-   reused on later launches.
-4. Add your images, analyze, adjust the 1.80x threshold and review the calls.
+1. Double-click the installer.
+2. Follow the installation pages.
+3. Open **PNC Counter** from the Start menu.
+4. Complete the first-time analysis setup.
+5. Select CPU or a compatible NVIDIA GPU.
+6. Add your images and start the analysis.
+7. Adjust the 1.80x threshold if necessary, then review the results.
 
-You can skip engine setup initially to review a saved analysis. Return through
-**Advanced settings → Set up / repair SAM** when ready to analyze new images.
-See the [Windows installation guide](docs/windows-installer.md) for setup details.
+The installer includes Python.
+You do not need a separate Python installation or terminal commands.
+The first-time setup installs PyTorch/SAM and downloads the selected nucleus model.
+This step needs internet access and can take several minutes.
+The application saves the setup for later use.
 
-The default folder is `%LOCALAPPDATA%\Programs\PNC Counter`.
-Run the installer again to maintain an existing stable installation: an older version
-gets an **Upgrade** confirmation; the same version gets a **Repair** confirmation.
-Both reuse its existing folder and preserve preferences, models and results.
-Choose **No** to cancel. Repair refreshes application files; use **Set up / repair
-SAM** inside the app to repair its analysis engine. This installer will not
-replace a newer installed version. Stable and preview installations stay separate;
-preview preferences are not automatically copied into the stable app.
+To review saved results before engine setup, select **Set up later**.
+To install the engine later, select **Advanced settings → Set up / repair SAM**.
+See the [Windows installation guide](docs/windows-installer.md) for more information.
+
+The default installation folder is `%LOCALAPPDATA%\Programs\PNC Counter`.
+Run the installer again to upgrade or repair the same edition:
+
+- An older installed version gives an **Upgrade** prompt.
+- The same installed version gives a **Repair** prompt.
+- A newer installed version stops the installation.
+- Select **No** to cancel.
+
+Upgrade and repair keep the installation folder, preferences, models, and results.
+Repair replaces application files.
+Use **Set up / repair SAM** to repair the analysis engine.
+Stable and preview editions have separate installations.
+The stable application does not copy preview preferences automatically.
 
 ## Install on macOS
 
 Download **PNC-Counter-0.7.1-macOS-arm64.dmg** from
-[GitHub Releases](https://github.com/whyeo/pnc-counter/releases), when its platform
-build is available. The **macOS app** GitHub Actions workflow builds this DMG for Apple silicon Macs
-running macOS 14 or later. Drag **PNC Counter** to Applications and complete the
-SAM setup wizard. **Core ML is selected by default** for Apple silicon, with
-**CPU as the fallback** if Core ML installation, conversion or verification fails.
-It converts your exact SAM 2.1 Tiny/Small checkpoint locally in FP32 and verifies
-a real prediction against CPU before saving the setup. CPU can also be selected
-explicitly. Existing CPU installations can switch through **Advanced settings →
-Set up / repair SAM**. Python and Tk are included. This build is ad-hoc
-signed and not notarized; see the [macOS guide](docs/macos-installer.md) for
-download, installation and build instructions.
+[GitHub Releases](https://github.com/whyeo/pnc-counter/releases) when the macOS asset is available.
+The **macOS app** workflow builds this disk image for Apple silicon and macOS 14 or later.
 
-The tested Apple GPU/MPS engine did not preserve CPU segmentation on the sample
-ND2 images. Automatic mode prefers a verified Core ML setup and falls back to
-CPU when its matching converted model is unavailable. Core ML does not use
-PyTorch MPS. On the tested M1, the supplied images produced exactly matching CPU/Core ML
-masks and about **1.6–1.8× faster** warm segmentation at the normal prompt density;
-see the [sample benchmark](docs/coreml-performance.md) for conditions and limits.
-See the [Core ML guide](docs/coreml-backend.md) for
-supported devices, setup, validation and benchmark instructions, and the
-[CPU/MPS benchmark](docs/macos-performance.md) for measured timing and limitations.
-The [release guide](docs/releases.md) explains building v0.7.1 for both platforms
-from one commit. The published v0.7.0 assets and tag are preserved.
+1. Open the DMG.
+2. Drag **PNC Counter** to Applications.
+3. Eject the disk image.
+4. Open the application from Applications.
+5. Complete the SAM setup wizard.
+
+**Core ML is the default setup choice. CPU is the fallback.**
+Setup converts the selected SAM 2.1 Tiny/Small checkpoint to FP32 Core ML models.
+It compares a real Core ML prediction with CPU before it saves the engine.
+If installation, conversion, or verification fails, setup automatically installs and tests the CPU engine.
+You can also select CPU directly.
+
+An existing CPU installation keeps its working engine.
+To change to Core ML, select **Advanced settings → Set up / repair SAM**.
+Python and Tk are included.
+The package uses ad-hoc signing and does not have Apple notarization.
+See the [macOS guide](docs/macos-installer.md) for installation and build instructions.
+
+Auto mode uses a verified Core ML model when the matching model and runtime are available.
+Otherwise, Auto mode selects CPU before analysis.
+Core ML does not use PyTorch MPS.
+The tested MPS engine produced different masks from CPU on the supplied ND2 images.
+
+On the tested M1, Core ML produced exactly the same candidate masks as CPU.
+Warm segmentation was approximately **1.6–1.8× faster** at the normal prompt density.
+These small tests do not establish performance on every Mac or image.
+See the [sample benchmark](docs/coreml-performance.md), [Core ML guide](docs/coreml-backend.md), and
+[historical MPS benchmark](docs/macos-performance.md).
+The [release guide](docs/releases.md) describes builds for both platforms from one source commit.
+The published v0.7.0 assets and tag stay unchanged.
 
 ## Analyze and review images
 
-1. Open **PNC Counter** and complete image-engine setup if prompted.
-2. Drag in images or a folder, or use **Add images** / **Add folder**. Filenames
-   appear immediately; counts appear when processing finishes.
-3. Check the DAPI and PNC channel previews and the selected time and position.
-   Generic channel names may need a one-time confirmation.
-4. Choose the output folder and click **Analyze images**.
-5. Open a completed analysis to inspect nuclei, candidate PNCs and automatic calls.
-   Adjust the local enrichment threshold, correct individual calls as needed,
-   then **Save review** to create a new revision.
+1. Open **PNC Counter**.
+2. Complete engine setup if the application requests it.
+3. Drag images or a folder into the window, or select **Add images** / **Add folder**.
+4. Examine the DAPI and PNC channel previews.
+5. Make sure that the channel, time, and position selections are correct.
+6. Select the output folder.
+7. Select **Analyze images**.
+8. Open a completed result.
+9. Examine the nuclei, candidate PNCs, and automatic results.
+10. Adjust the enrichment threshold and correct individual results as necessary.
+11. Select **Save review** to create a new revision.
 
-The input preview and analysis use the same selected maximum projection. Display
-contrast only changes what you see; it does not change measured intensities.
-Technical model, acquisition, calibration and protocol settings are under
-**Advanced settings**.
+Filenames appear before processing starts.
+Counts appear when processing finishes.
+Generic channel names can require a one-time confirmation.
+The input preview and analysis use the same selected maximum projection.
+Display contrast changes the view only.
+It does not change the measured intensities.
+
+Model, acquisition, calibration, and protocol controls are under **Advanced settings**.
 
 ## Adjust the local enrichment threshold
 
-The review window provides a **Local enrichment threshold** slider and a numeric
-fold-enrichment value. The default is **1.80x**.
+The review window has a **Local enrichment threshold** slider and a numeric value.
+The default is **1.80x**.
 
 | Adjustment | Expected effect |
 | --- | --- |
-| Lower the threshold | More sensitive; more candidates and cells may be called PNC-positive. |
-| Raise the threshold | Stricter; fewer candidates and cells are called PNC-positive. |
+| Lower the threshold | More candidates and cells can become PNC-positive. |
+| Raise the threshold | Fewer candidates and cells become PNC-positive. |
 | Reset to 1.8x | Restore the default threshold. |
 
-The method compares the median raw intensity in a candidate's central **3x3 pixel
-neighborhood** with the median intensity in a surrounding reference ring inside
-its nucleus. A cell is automatically PNC-positive when at least one eligible
-candidate reaches the selected threshold. Physical image calibration is used
-when available; fallback scale and reference-support warnings are recorded.
+The method measures median raw intensity in a candidate's central **3x3 pixel neighborhood**.
+It divides that value by the median intensity in a reference ring inside the nucleus.
+A nucleus is PNC-positive if at least one eligible candidate meets the threshold.
+The method uses physical calibration when available.
+Saved results identify pixel-scale fallback and reference-support warnings.
 
-Threshold adjustments reuse prepared measurements and nucleus geometry. They do
-not rerun SAM. Counts and overlays update after a short pause. Review flagged
-references and incidental bright structures before accepting the counts.
+Threshold changes use the prepared measurements and nucleus geometry.
+They do not run SAM again.
+Counts and overlays update after a short pause.
+Examine flagged references and other bright structures before you accept the counts.
 
-**Advanced → Use for next analysis** reuses the selected PNC protocol for subsequent images.
-The method and threshold are recorded with saved results. Reopening an older
-analysis preserves its stored protocol until you explicitly change it. Existing
-preferences also retain the selected protocol; choose **Local enrichment** and
-**Use for next analysis** to switch an existing setup to the new method.
+Select **Advanced → Use for next analysis** to reuse the protocol for later images.
+Saved results contain the method and threshold.
+An older analysis keeps its saved protocol until you change it.
+Existing preferences also keep their selected protocol.
+To change an existing setup, select **Local enrichment**, then **Use for next analysis**.
 
 ## Correct individual results
 
-Open **Review results** or **Open saved analysis**. Saved analyses can
-be reviewed using their stored images and masks without loading SAM or the
-original ND2 file.
+Select **Review results** or **Open saved analysis**.
+A saved analysis contains the images and masks needed for review.
+You do not need SAM or the original ND2 file to review it.
 
-The image fits the review canvas automatically when the window first opens.
-Use **Fit image** to restore that view after zooming or panning.
+The image automatically fits the review canvas when the window opens.
+Use **Fit image** to restore that view after zoom or pan changes.
 
-- Select a nucleus to inspect its automatic call and any review flags.
-- The fixed side panel keeps **PNC+**, **PNC−**, **Auto**, **Exclude nucleus**,
-  and **Checked & next** visible. Exclusion removes an unsuitable segmentation
-  from the counts; a PNC-negative nucleus remains in the denominator.
-- Set a manual positive or negative PNC call when you disagree. Manual overrides
-  take precedence over automatic threshold changes.
-- Add a missed nucleus, redraw an incorrect boundary, split touching nuclei,
-  merge fragments, or reject an unsuitable detection. Undo and redo are available.
-- Save a **new revision** to preserve the original analysis, reviewed geometry,
-  threshold, manual decisions and correction history.
+- Select a nucleus to examine its automatic result and flags.
+- Use **PNC+**, **PNC−**, or **Auto** to set its PNC status.
+- Use **Exclude nucleus** to remove an unsuitable segmentation from the counts.
+- Use **Checked & next** after you examine a result.
+- Add a missed nucleus or correct an incorrect boundary.
+- Split touching nuclei, merge fragments, or reject an unsuitable detection.
+- Use Undo or Redo as necessary.
+- Save a **new revision** when the review is complete.
 
-**Add nucleus**, **Edit outline** and **Undo** stay above the image. Finish/Cancel
-appear while drawing. Split, merge, delete, notes and flags are under **More
-actions**; method settings and technical diagnostics are under **Advanced**.
+A PNC-negative nucleus stays in the denominator.
+An excluded nucleus does not.
+Manual PNC decisions take priority over automatic threshold results.
+A new revision keeps the original analysis and records geometry, threshold, decisions, and correction history.
 
-Nuclei are numbered left to right within approximate rows, then top to bottom.
-Display numbers and internal mask IDs are mapped in every export. Threshold,
-PNC-call and exclusion changes do not renumber nuclei. Geometry edits can change
-the spatial order; the mapping is saved separately for each revision.
+**Add nucleus**, **Edit outline**, and **Undo** stay above the image.
+**Finish/Cancel** appear while you draw.
+**More actions** contains split, merge, delete, notes, and flags.
+**Advanced** contains method settings and technical measurements.
 
-See the [manual review guide](docs/manual-review.md) for geometry-editing tools
-and saved-file details.
+Nucleus numbers run from left to right within approximate rows, then from top to bottom.
+Every export maps display numbers to internal mask IDs.
+Threshold, PNC-status, and exclusion changes keep the same numbers.
+Geometry changes can change the spatial order.
+Each revision saves its own number-to-ID mapping.
+See the [manual review guide](docs/manual-review.md) for more information.
 
 ## Install and launch from source
 
-The base application requires **Python 3.10 or later**. New-image SAM analysis
-also requires a compatible PyTorch/SAM engine and downloaded model weights.
+The base application needs **Python 3.10 or later**.
+SAM analysis of new images also needs a compatible PyTorch/SAM engine and downloaded model weights.
 
-Windows PowerShell, from this repository:
+In Windows PowerShell, run these commands from the repository folder:
 
 ```powershell
 python -m venv .venv
@@ -159,88 +199,85 @@ python -m venv .venv
 .venv\Scripts\pnc-counter.exe
 ```
 
-On macOS/Linux, use the corresponding `.venv/bin/python` and
-`.venv/bin/pnc-counter` commands. Linux desktop installations may require the
-system's Tk package. An initial Apple silicon macOS app/DMG build is available
-through the **macOS app** GitHub Actions workflow; see the
-[macOS installation and build guide](docs/macos-installer.md). It bundles Python
-and Tk and supports guided CPU or Core ML SAM setup on macOS 14 or later.
+On macOS or Linux, use `.venv/bin/python` and `.venv/bin/pnc-counter`.
+A Linux desktop can also need the system Tk package.
+The macOS GitHub Actions package includes Python and Tk.
+See the [macOS installation and build guide](docs/macos-installer.md).
+It includes guided CPU and Core ML setup for macOS 14 or later.
 
-The base package uses NumPy, SciPy, scikit-image, nd2, tifffile, Pillow and
-Tkinter. Deep-learning packages and model weights are separate. CPU-only use is
-supported; a compatible accelerator can speed up nucleus segmentation.
+The base package uses NumPy, SciPy, scikit-image, nd2, tifffile, Pillow, and Tkinter.
+Deep-learning packages and model weights are separate.
+CPU processing is available.
+A compatible accelerator can reduce segmentation time.
 
 ### Set up SAM for a source installation
 
-SAM 2.1 Tiny is the default nucleus model. The following is the project's pinned
-CPU setup example for a compatible Python environment:
+SAM 2.1 Tiny is the default nucleus model.
+This CPU setup example uses a compatible Python environment:
 
 ```powershell
 .venv\Scripts\python.exe -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
 .venv\Scripts\python.exe tools/setup_sam2.py --install --model tiny
 ```
 
-The setup script installs the official SAM 2 source and downloads the selected
-checkpoint; Git is required for this source-install route. For NVIDIA use a
-compatible CUDA-enabled PyTorch installation. Models are stored locally, and
-analysis can run offline after setup. Keep the same nucleus model when comparing
-PNC thresholds.
+The script installs official SAM 2 source and downloads the selected checkpoint.
+This source-install procedure needs Git.
+For NVIDIA processing, install a compatible PyTorch version with CUDA.
+Models stay on the local computer.
+Analysis can run offline after setup.
+Keep the same nucleus model when you compare PNC thresholds.
 
-Hardware detection and preferences are cached between launches. Use
-**Advanced settings** to redetect hardware or change the model after a driver or
-hardware update. Development builds use a separate **PNC Counter Preview**
-preferences profile.
+The application saves hardware detection results and preferences between launches.
+After a driver or hardware change, use **Advanced settings** to detect hardware again or change the model.
+Development builds use separate **PNC Counter Preview** preferences.
 
 ### Windows setup builds
 
-A setup executable includes the base Python application. Its first-run wizard
-installs the analysis engine and verifies the selected model. Users of such a
-build can follow its guided setup instead of the source commands above.
+The installer includes the base Python application.
+The first-run wizard installs the engine and tests the selected model.
+Installer users can use this wizard instead of the source commands above.
 
-Version-tag builds produce the installer, SHA-256 checksum, source provenance
-and installation-verification results. See the
-[Windows build guide](docs/windows-installer.md).
+Version-tag builds produce the installer, SHA-256 checksum, source record, and installation test results.
+See the [Windows build guide](docs/windows-installer.md).
 
 ## Batch command line
 
-The command-line interface uses the same analysis settings as the desktop app.
-Run `nucleus-analysis --help` for all options. Example with an installed SAM
-checkpoint:
+The command-line interface uses the same analysis settings as the desktop application.
+Run `nucleus-analysis --help` for all options.
+This example uses an installed SAM checkpoint:
 
 ```powershell
 nucleus-analysis path/to/images --recursive --output results --backend sam2 --sam2-model tiny --checkpoint models/sam2.1_hiera_tiny.pt --device cpu --pnc-mode enrichment --pnc-enrichment-threshold 1.8
 ```
 
-Export or import a protocol JSON when you need to reuse the same method,
-threshold and acquisition settings across a batch.
+Use a protocol JSON file to transfer the same method, threshold, and acquisition settings between batches.
 
 ## Results
 
-Each image has its own results directory. Outputs include:
+Each image has a separate results folder.
 
 | Output | Purpose |
 | --- | --- |
-| `nuclei.csv` | Per-nucleus measurements, automatic calls and review information. |
-| `nucleus_numbering.csv` | Spatial display number → persistent mask ID, row and centroid. |
-| `spots.csv` | Candidate PNC measurements when produced by the selected method. |
-| `visualization.png` | Image overlays for checking the analysis. |
-| `analysis.json` | Saved configuration and provenance used when reopening the analysis. |
-| Saved images and nucleus masks | Reproducible review and remeasurement without rerunning segmentation. |
+| `nuclei.csv` | Measurements, automatic results, and review information for each nucleus. |
+| `nucleus_numbering.csv` | Display number, persistent mask ID, row, and centroid. |
+| `spots.csv` | Candidate PNC measurements for methods that produce them. |
+| `visualization.png` | Image overlays for examination. |
+| `analysis.json` | Saved settings and source information for the analysis. |
+| Saved images and nucleus masks | Data for review and new measurements without another segmentation run. |
 
-Batch results also include a summary; failed inputs are recorded separately.
-Reviewed revisions are saved in new directories rather than overwriting original
-results.
+Batch results also contain a summary and a separate record of failed inputs.
+Saved reviews use new folders and keep the original results.
 
 ## Interpretation
 
-The 1.8x threshold is an adjustable starting point for human-vetted counts, not a
-calibrated probability or a claim of 95% accuracy. Bright artifacts, structured
-staining, weak signal, saturation and inadequate local references can affect
-calls. Review both positive and negative examples and inspect the corresponding
-raw images. Sample-folder names do not establish the identity of every cell.
+The 1.8x threshold is an adjustable starting point for human-reviewed counts.
+It is not a calibrated probability or a measured 95% accuracy result.
+Artifacts, structured staining, weak signal, saturation, and insufficient local references can change the results.
+Examine positive and negative examples with their raw images.
+Sample-folder names do not establish the identity of each cell.
 
-Changing the PNC threshold does not repair an incorrect nucleus boundary. Review
-segmentation and PNC calls as separate decisions.
+A PNC-threshold change does not correct an incorrect nucleus boundary.
+Examine segmentation and PNC status as separate decisions.
 
 ## Development
 
@@ -250,13 +287,13 @@ python -m pytest
 python -m ruff check .
 ```
 
-Keep private local images under `pnc_counting/testfiles/` (including an optional
-nested `testfiles/` folder). Its contents are ignored by Git, as are benchmark
-outputs under `validation/local/`; see [.gitignore](.gitignore).
+Keep private images under `pnc_counting/testfiles/`.
+An additional nested `testfiles/` folder is permitted.
+Git ignores these files and benchmark outputs under `validation/local/`.
+See [.gitignore](.gitignore).
 
-The [progress tracker](docs/v070-progress.md) records implementation and local
-acceptance status. Historical changes and experiments belong in
-[CHANGELOG.md](CHANGELOG.md), rather than this usage guide.
+The [progress tracker](docs/v070-progress.md) records implementation and local acceptance results.
+See [CHANGELOG.md](CHANGELOG.md) for historical changes and experiments.
 
 ## License
 
