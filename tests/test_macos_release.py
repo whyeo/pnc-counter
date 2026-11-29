@@ -88,3 +88,10 @@ def test_v071_publication_requires_coreml_verification(tmp_path):
     report["sam_coreml"] = "passed"
     verification.write_text(json.dumps(report))
     assert len(validated_assets(tmp_path, "0.7.1", release, expected_commit="a" * 40)) == 5
+    report.update(sam_coreml="unavailable", sam_coreml_cpu_fallback="passed")
+    verification.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="Core ML"):
+        validated_assets(tmp_path, "0.7.1", release, expected_commit="a" * 40)
+    report["checks"] = {"coreml": {"ok": True, "device": "cpu", "fallback_reason": "Core ML child exited -11"}}
+    verification.write_text(json.dumps(report))
+    assert len(validated_assets(tmp_path, "0.7.1", release, expected_commit="a" * 40)) == 5

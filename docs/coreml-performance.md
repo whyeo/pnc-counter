@@ -78,6 +78,16 @@ The Small synthetic installation check also passed, with all three mask IoUs
 at 1.0 and maximum score error about 0.000000894. Small has not received the
 full sample-image speed benchmark above.
 
+## Hosted runner evidence
+
+The initial GitHub `macos-15` run ended with signal 11 during Core ML inference.
+The local M1 results above do not establish Core ML compatibility on that runner.
+The package verifier now requests Core ML through the desktop setup path. If
+Core ML fails, it must verify actual CPU fallback setup and inference. Its report
+records Core ML as unavailable, retains the failure reason, and records the
+verified CPU fallback separately. This does not establish hosted Core ML speed
+or parity. The cause of the native runner crash has not been isolated.
+
 ## Reproduce and local evidence
 
 See the [Core ML guide](coreml-backend.md#benchmark). Raw JSON reports, union

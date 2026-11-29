@@ -9,8 +9,11 @@ converted on the user’s Mac from the verified checkpoint, rather than committe
 or shipped as an unvalidated third-party model.
 
 The macOS workflow now checks relocated desktop startup, CPU setup, Core ML
-conversion, and actual Core ML/CPU prediction parity. A failed Core ML check
-blocks the candidate build. Windows keeps its CPU/NVIDIA setup and existing
+conversion, and actual Core ML/CPU prediction parity. If Core ML setup fails,
+the verifier must complete CPU fallback setup and actual CPU inference. The
+report then marks Core ML as unavailable and CPU fallback as passed. A failure
+of both paths blocks the candidate. The publisher requires one verified path;
+it does not report CPU fallback as successful Core ML inference. Windows keeps its CPU/NVIDIA setup and existing
 ND2/export/maintenance checks. Inspect both platform reports before publication.
 See [Core ML backend](coreml-backend.md) for supported hardware and benchmark
 limitations. Merely changing the version does not publish a release; pushing

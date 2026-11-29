@@ -65,7 +65,7 @@ jobs:
           args=(--require-clean)
           if [[ -n "$RELEASE_TAG" ]]; then args+=(--tag "$RELEASE_TAG"); fi
           python tools/build_macos.py "${args[@]}"
-      - name: Verify relocated app, CPU SAM and Core ML parity
+      - name: Verify relocated app, CPU SAM and Core ML or CPU fallback
         run: |
           version=$(python -c 'from tools.release_metadata import project_version; print(project_version("."))')
           python tools/verify_macos_app.py 'build/macos/stage/PNC Counter.app' --setup-sam --setup-coreml --output "dist/macos/$version/macOS-arm64-verification.json"
