@@ -91,8 +91,9 @@ Otherwise, Auto mode selects CPU before analysis.
 Core ML does not use PyTorch MPS.
 The tested MPS engine produced different masks from CPU on the supplied ND2 images.
 
-On the tested M1, Core ML produced exactly the same candidate masks as CPU.
-Warm segmentation was approximately **1.6–1.8× faster** at the normal prompt density.
+On the tested Apple M1, Core ML produced exactly the same candidate masks as CPU.
+**On the Apple M1 test device**, warm Core ML segmentation was approximately **1.6–1.8× faster than CPU on the same device**.
+This used the normal 32×32 prompt density.
 These small tests do not establish performance on every Mac or image.
 See the [sample benchmark](docs/coreml-performance.md), [Core ML guide](docs/coreml-backend.md), and
 [historical MPS benchmark](docs/macos-performance.md).

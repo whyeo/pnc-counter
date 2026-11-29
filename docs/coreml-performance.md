@@ -2,8 +2,8 @@
 
 The tested **Apple M1** produced exactly the same FP32 Core ML and CPU candidate masks.
 Both supplied images passed at both prompt densities.
-At the default 32×32 density, warm-run speed ratios were approximately **1.6–1.8×**.
-At 8×8 density, the ratios were approximately **2×**.
+**On this Apple M1 test device**, warm-run speed ratios were approximately **1.6–1.8×** at the default 32×32 density.
+On the same device, the ratios were approximately **2×** at 8×8 density.
 Each ratio is CPU time divided by Core ML time.
 These small local tests do not guarantee performance on other images or Macs.
 
