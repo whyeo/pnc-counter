@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -90,7 +91,7 @@ def test_coreml_setup_converts_before_probe_and_activates_automatic_selection(se
     assert any("coremltools==9.0" in command for command in commands)
     saved = load_preferences(path)
     assert saved["device_choice"] == "auto"
-    assert saved["analysis"]["coreml_model_dir"].endswith("coreml-models/tiny")
+    assert Path(saved["analysis"]["coreml_model_dir"]).parts[-2:] == ("coreml-models", "tiny")
     assert saved["analysis"]["positive_threshold"] == 33
 
 
