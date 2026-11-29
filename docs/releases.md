@@ -1,5 +1,23 @@
 # Versioned desktop releases
 
+## v0.7.1
+
+Version 0.7.1 defaults to macOS Core ML setup with CPU fallback. Build both platforms from the
+same new source commit and tag; do not reuse or move v0.7.0. No Apple signing
+secrets are needed for the existing ad-hoc signed package. Core ML models are
+converted on the user’s Mac from the verified checkpoint, rather than committed
+or shipped as an unvalidated third-party model.
+
+The macOS workflow now checks relocated desktop startup, CPU setup, Core ML
+conversion, and actual Core ML/CPU prediction parity. A failed Core ML check
+blocks the candidate build. Windows keeps its CPU/NVIDIA setup and existing
+ND2/export/maintenance checks. Inspect both platform reports before publication.
+See [Core ML backend](coreml-backend.md) for supported hardware and benchmark
+limitations. Merely changing the version does not publish a release; pushing
+a matching new tag triggers both workflows.
+
+## Historical v0.7.0 packaging
+
 Version **0.7.0** is already published with its Windows installer. The existing
 tag predates the macOS packaging code. Keep that tag and the published Windows
 assets unchanged. The initial macOS package can be added to the same release,
@@ -79,8 +97,10 @@ macOS uses `macOS-arm64-SHA256SUMS.txt`, `macOS-arm64-build-info.json`,
 `macOS-arm64-verification.json` and `macOS-arm64-release-notes.md`. Its verification
 checks relocated desktop startup and real CPU SAM setup/inference; Windows'
 ND2/export/maintenance report is separate. Do not present the macOS smoke check
-as full ND2 or biological-accuracy validation. Initial macOS builds remain CPU
-by default; see the [MPS benchmark](macos-performance.md).
+as full ND2 or biological-accuracy validation. Version 0.7.1 also requires
+Core ML setup/parity verification. Automatic macOS processing prefers a verified Core ML model, with CPU
+fallback when it is unavailable. See the [Core ML guide](coreml-backend.md) and
+[historical MPS benchmark](macos-performance.md).
 
 The installer includes Python/Tk, the scientific image tools, and pinned official
 SAM code/dependencies. As in the existing installer, first-run setup downloads

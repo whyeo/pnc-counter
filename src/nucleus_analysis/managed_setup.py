@@ -18,7 +18,7 @@ TORCH_VERSION = "2.7.1"
 VISION_VERSION = "0.22.1"
 SAM_REVISION = "2b90b9f5ceec907a1c18123530e92e794ad901a4"
 MODES = {"cpu": "https://download.pytorch.org/whl/cpu",
-         "cuda": "https://download.pytorch.org/whl/cu128"}
+         "cuda": "https://download.pytorch.org/whl/cu128", "coreml": "https://pypi.org/simple"}
 
 
 class SetupCancelled(Exception):
@@ -139,9 +139,13 @@ def run_command(command, emit, cancel, log, *, environment=None):
 def setup_environment(base, preference_file, mode, model, emit, cancel=None, runner=run_command):
     """Never modify a working environment or existing analysis thresholds."""
     if mode not in MODES or model not in ("tiny", "small"):
-        raise ValueError("Choose CPU/NVIDIA processing and a Tiny/Small model")
-    if sys.platform == "darwin" and mode != "cpu":
-        raise ValueError("The macOS installer currently supports CPU processing only")
+        raise ValueError("Choose CPU/NVIDIA/Core ML processing and a Tiny/Small model")
+    if sys.platform == "darwin" and mode == "cuda":
+        raise ValueError("NVIDIA CUDA is unavailable on macOS; choose CPU or Core ML")
+    if mode == "coreml":
+        from .coreml_backend import require_macos
+
+        require_macos()
     base, preference_file = Path(base), Path(preference_file)
     manifest = json.loads((base / "pnc-runtime.json").read_text(encoding="utf-8"))
     payload = base / "setup_payload"
@@ -152,8 +156,9 @@ def setup_environment(base, preference_file, mode, model, emit, cancel=None, run
     root = preference_file.parent
     root.mkdir(parents=True, exist_ok=True)
     # CUDA wheels plus their extracted libraries need several gigabytes.
-    if shutil.disk_usage(root).free < (12 if mode == "cuda" else 2) * 1024 ** 3:
-        raise ValueError("Insufficient free disk space for the selected analysis engine (12 GB GPU / 2 GB CPU).")
+    required_gb = {"cuda": 12, "coreml": 4, "cpu": 2}[mode]
+    if shutil.disk_usage(root).free < required_gb * 1024 ** 3:
+        raise ValueError(f"Insufficient free disk space: {required_gb} GB needed for this analysis engine.")
     preferences = load_preferences(preference_file)
     pending = preferences.get("setup_pending", {})
     directory = Path(pending.get("directory", root / "runtimes" / f"{mode}-{uuid.uuid4().hex[:12]}"))
@@ -185,6 +190,11 @@ def setup_environment(base, preference_file, mode, model, emit, cancel=None, run
         emit("stage", (2, "Installing Meta SAM 2.1"))
         run([python, "-I", "-m", "pip", "install", "--no-index", "--find-links", payload,
              "--constraint", payload / "constraints.txt", "SAM-2==1.0"])
+        if mode == "coreml":
+            from .coreml_backend import COREML_VERSION
+
+            run([python, "-I", "-m", "pip", "install", "--no-cache-dir", "--progress-bar=off",
+                 "--constraint", payload / "constraints.txt", f"coremltools=={COREML_VERSION}"])
         emit("stage", (3, "Downloading and checking the selected model"))
         target = root / "models" / f"sam2.1_hiera_{model}.pt"
 
@@ -195,10 +205,18 @@ def setup_environment(base, preference_file, mode, model, emit, cancel=None, run
         if cancel.is_set():
             raise SetupCancelled()
         download_checkpoint(model, target, download_progress)
+        coreml_directory = directory / "coreml-models" / model
+        if mode == "coreml":
+            emit("stage", (4, "Converting the exact checkpoint to Core ML — this may take several minutes"))
+            run([python, "-I", "-m", "nucleus_analysis.coreml_backend", "--checkpoint", target,
+                 "--model", model, "--output", coreml_directory])
         emit("stage", (4, "Checking that the model runs on your computer"))
         report = directory / "verification.json"
-        run([python, "-I", "-m", "nucleus_analysis.setup_probe", "--checkpoint", target,
-             "--model", model, "--device", mode, "--output", report])
+        probe = [python, "-I", "-m", "nucleus_analysis.setup_probe", "--checkpoint", target,
+                 "--model", model, "--device", mode]
+        if mode == "coreml":
+            probe.extend(["--coreml-model-dir", coreml_directory])
+        run([*probe, "--output", report])
         verified = json.loads(report.read_text(encoding="utf-8"))
         if verified.get("ok") is not True or verified.get("device") != mode:
             raise ValueError("Analysis engine verification failed; the previous setup is preserved.")
@@ -213,8 +231,28 @@ def setup_environment(base, preference_file, mode, model, emit, cancel=None, run
         preferences["hardware"] = verified["hardware"]
         analysis = preferences.setdefault("analysis", {})
         analysis.update(backend="sam2", sam2_model=model, checkpoint=str(target.resolve()), device=mode)
-        preferences.update(device_choice="auto", setup_skipped=False)
+        if mode == "coreml":
+            analysis.update(coreml_model_dir=str(coreml_directory.resolve()), coreml_compute_units="all")
+            preferences["managed_runtime"]["coreml_model_dir"] = str(coreml_directory.resolve())
+        preferences.update(device_choice="cpu" if sys.platform == "darwin" and mode == "cpu" else "auto",
+                           setup_skipped=False)
         preferences.pop("setup_pending", None)
         save_preferences(preference_file, preferences)
         emit("stage", (5, "Ready — setup has been saved for future launches"))
         return python
+
+
+def setup_with_cpu_fallback(base, preference_file, mode, model, emit, cancel=None, *, installer=setup_environment):
+    """Desktop setup can recover from a failed Core ML child process using CPU."""
+    cancel = cancel or threading.Event()
+    try:
+        return installer(base, preference_file, mode, model, emit, cancel)
+    except SetupCancelled:
+        raise
+    except Exception as exc:
+        if mode != "coreml":
+            raise
+        if cancel.is_set():
+            raise SetupCancelled() from exc
+        emit("fallback", f"Core ML setup failed: {exc}. Setting up CPU processing instead.")
+        return installer(base, preference_file, "cpu", model, emit, cancel)

@@ -185,3 +185,25 @@ def test_windowed_python_shares_the_cached_hardware_signature(monkeypatch):
     windowed = runtime_signature()
     monkeypatch.setattr(sys, "executable", "C:/private/Python/python.exe")
     assert runtime_signature() == windowed
+
+
+def test_wizard_recommends_coreml_and_reports_cpu_fallback(wizard, monkeypatch):
+    pump(wizard.root, lambda: wizard.driver is not None)
+    monkeypatch.setattr("nucleus_analysis.setup_wizard.probe_setup_hardware", lambda: {
+        "cuda_ready": False, "coreml_ready": True, "message": "Core ML recommended"})
+    wizard.detect()
+    pump(wizard.root, lambda: wizard.mode.get() == "coreml")
+    calls = []
+
+    def install(base, path, mode, model, emit, cancel):
+        calls.append(mode)
+        if mode == "coreml":
+            raise RuntimeError("Core ML verification failed")
+        return base / "cpu/python"
+
+    wizard.installer = install
+    wizard.start()
+    pump(wizard.root, lambda: wizard.ready_python is not None)
+    assert calls == ["coreml", "cpu"]
+    assert wizard.mode.get() == "cpu"
+    assert "CPU fallback verified" in wizard.status.get()

@@ -1,7 +1,7 @@
 """Build an unsigned Apple silicon app/DMG with private Python, Tk and SAM payload.
 
 Run with Python 3.12 on Apple silicon macOS 14 or later. No system Python is
-needed by users. CPU inference is the initial supported analysis engine.
+needed by users. Core ML is the default setup choice, with CPU fallback.
 """
 
 import argparse
@@ -141,8 +141,11 @@ def main():
         run([python, "-I", "-m", "pip", "list", "--format=json"], stdout=stream)
     documentation = resources / "Documentation"
     documentation.mkdir()
-    for name in ("README.md", "CHANGELOG.md", "LICENSE", "docs/macos-installer.md", "docs/manual-review.md"):
-        shutil.copyfile(ROOT / name, documentation / Path(name).name)
+    for name in ("README.md", "CHANGELOG.md", "LICENSE", "docs/macos-installer.md",
+                 "docs/coreml-backend.md", "docs/coreml-performance.md", "docs/manual-review.md"):
+        target = documentation / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
     write_bundle(app, version)
     # Source files copied from Finder/cloud-backed folders can carry resource
     # forks or Finder metadata that codesign refuses to seal.
@@ -162,7 +165,7 @@ def main():
     run(["hdiutil", "create", "-ov", "-volname", "PNC Counter", "-srcfolder", stage,
          "-format", "UDZO", dmg])
     write_release_assets(dmg, manifest, "- Apple silicon macOS app with bundled Python and Tk.\n"
-                         "- Guided CPU PyTorch/SAM setup; models and settings stay in Application Support.\n"
+                         "- Core ML setup by default on Apple silicon, with verified CPU fallback.\n"
                          "- Initial macOS package; ad-hoc signed, not notarized by Apple.\n")
     # Windows already publishes these generic filenames. Keep each platform's
     # checksums and provenance distinct when both assets share a GitHub Release.

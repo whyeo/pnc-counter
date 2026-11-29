@@ -30,14 +30,15 @@ def build_parser():
     parser.add_argument("--cache", type=Path, help="Cache candidate masks; thresholds can then change cheaply")
     choices = {"backend": ["sam2", "sam3", "watershed"], "threshold_mode": ["local", "global"],
                "quality_filter": ["none", "legacy-svm"], "sam2_model": ["tiny", "small", "base_plus", "large"],
-               "device": ["cpu", "cuda", "mps"], "border_policy": ["include", "exclude"],
+               "device": ["cpu", "cuda", "mps", "coreml"], "border_policy": ["include", "exclude"],
+               "coreml_compute_units": ["all"],
                "pnc_mode": ["pixels", "spots", "adaptive", "prominence", "enrichment"],
                "pnc_z_policy": ["auto", "projection"]}
     types = {"min_nucleus_area": int, "max_nucleus_area": int, "positive_threshold": int,
              "image_threshold": float, "pnc_sensitivity": float, "pnc_enrichment_threshold": float,
              "neighborhood_size": int, "dapi_channel": int,
              "pnc_channel": int, "time_index": int, "position_index": int,
-             "overlap_threshold": float, "checkpoint": str, "points_per_side": int,
+             "overlap_threshold": float, "checkpoint": str, "coreml_model_dir": str, "points_per_side": int,
              "points_per_batch": int, "score_threshold": float, "stability_threshold": float,
              "watershed_min_distance": int, "watershed_sigma": float, "sam3_prompt": str,
              "min_nucleus_area_um2": float, "max_nucleus_area_um2": float,
@@ -116,6 +117,12 @@ def run_batch(paths, config, output, *, axes=None, masks_path=None, cache=None,
             result = analyze(projections, current, masks=candidates, segmenter=segmenter)
             if not masks_path and current.checkpoint and current.backend.startswith("sam"):
                 provenance["checkpoint_sha256"] = file_sha256(current.checkpoint)
+            if current.device == "coreml" and not masks_path:
+                from .coreml_backend import bundle_directory, read_manifest
+
+                provenance["coreml"] = read_manifest(bundle_directory(current.checkpoint, current.coreml_model_dir),
+                                                     checkpoint=current.checkpoint, model=current.sam2_model)
+                provenance["coreml"]["compute_units"] = current.coreml_compute_units
             stage("Saving results")
             export_result(result, destination, provenance=provenance)
             row = {"Filename": str(path), **result.basic_stats, "Output": str(destination)}

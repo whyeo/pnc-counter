@@ -1,5 +1,9 @@
 # CPU and Apple MPS segmentation benchmark
 
+This records the v0.7.0 MPS investigation. Version 0.7.1 adds a separately
+converted [Core ML backend](coreml-backend.md); see its
+[performance report](coreml-performance.md) for the new results.
+
 **No usable MPS speedup was established on the tested stack.** SAM 2.1 Tiny
 runs on Apple MPS and its wall-clock times were lower in the warm sample runs,
 but it produced substantially different masks from CPU on both supplied ND2

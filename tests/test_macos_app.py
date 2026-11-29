@@ -19,7 +19,7 @@ def test_mac_setup_uses_pypi_and_rejects_cuda(setup_files, monkeypatch):
     managed_setup.setup_environment(base, path, "cpu", "tiny", lambda *e: None, runner=runner)
     assert commands[1][-2:] == ["--index-url", "https://pypi.org/simple"]
     assert load_preferences(path)["analysis"]["device"] == "cpu"
-    with pytest.raises(ValueError, match="CPU processing only"):
+    with pytest.raises(ValueError, match="CUDA is unavailable"):
         managed_setup.setup_environment(base, path, "cuda", "tiny", lambda *e: None, runner=runner)
 
 

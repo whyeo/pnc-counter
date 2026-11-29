@@ -34,6 +34,8 @@ def validated_assets(directory, version, release, *, expected_commit):
             or verification.get("platform") != "macos-arm64"
             or verification.get("relocated_desktop") != "passed" or verification.get("sam_cpu") != "passed"):
         raise ValueError("Build and successful verification must agree with the clean workflow source commit")
+    if tuple(map(int, version.split("."))) >= (0, 7, 1) and verification.get("sam_coreml") != "passed":
+        raise ValueError("Version 0.7.1 or later requires successful Core ML setup/parity verification")
     digest = hashlib.sha256(files[0].read_bytes()).hexdigest()
     if (metadata["installer"]["name"] != names[0] or metadata["installer"]["sha256"] != digest
             or metadata["installer"]["bytes"] != files[0].stat().st_size

@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 
-def verify(app, *, setup_sam=False):
+def verify(app, *, setup_sam=False, setup_coreml=False):
     # Test the installed layout, including spaces, away from the build tree.
     with tempfile.TemporaryDirectory(prefix="pnc installed app ") as directory:
         root = Path(directory)
@@ -28,10 +28,11 @@ def verify(app, *, setup_sam=False):
             "r.update(); r.destroy(); print('Relocated Python/Tk/drag-drop/desktop passed')"
         )
         subprocess.run([str(python), "-I", "-c", script, str(preferences)], check=True, timeout=120)
-        if setup_sam:
+        checks = {}
+        for mode in (["cpu"] if setup_sam else []) + (["coreml"] if setup_coreml else []):
             script = (
                 "import sys; from nucleus_analysis.managed_setup import setup_environment; "
-                "setup_environment(sys.base_prefix, sys.argv[1], 'cpu', 'tiny', "
+                f"setup_environment(sys.base_prefix, sys.argv[1], '{mode}', 'tiny', "
                 "lambda *event: print(event, flush=True))"
             )
             subprocess.run([str(python), "-I", "-c", script, str(preferences)], check=True, timeout=1800)
@@ -42,18 +43,35 @@ def verify(app, *, setup_sam=False):
                             "import sys, torch, sam2, nucleus_analysis; "
                             "assert sys.prefix != sys.base_prefix; print('Saved SAM runtime passed')"],
                            check=True, timeout=120)
+            saved = json.loads(preferences.read_text())
+            checks[mode] = json.loads((Path(profile["python"]).parent.parent / "verification.json").read_text())
+            assert saved["analysis"]["device"] == mode
+            if mode == "coreml":
+                script = (
+                    "import json,sys; from pathlib import Path; "
+                    "from nucleus_analysis.config import AnalysisConfig; "
+                    "from nucleus_analysis.preferences import automatic_device; "
+                    "p=json.loads(Path(sys.argv[1]).read_text()); "
+                    "assert p['device_choice'] == 'auto'; "
+                    "assert automatic_device(p['hardware'], AnalysisConfig.from_dict(p['analysis']), p) == 'coreml'; "
+                    "print('Automatic Core ML selection passed')"
+                )
+                subprocess.run([profile["python"], "-I", "-c", script, str(preferences)], check=True, timeout=120)
         manifest = json.loads((runtime / "pnc-runtime.json").read_text())
         return {"schema": 1, "platform": "macos-arm64", "relocated_desktop": "passed",
-                "sam_cpu": "passed" if setup_sam else "not_run", "source": manifest["source"]}
+                "sam_cpu": "passed" if setup_sam else "not_run",
+                "sam_coreml": "passed" if setup_coreml else "not_run", "checks": checks,
+                "source": manifest["source"]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("--setup-sam", action="store_true")
+    parser.add_argument("--setup-coreml", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = verify(args.app, setup_sam=args.setup_sam)
+    report = verify(args.app, setup_sam=args.setup_sam, setup_coreml=args.setup_coreml)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

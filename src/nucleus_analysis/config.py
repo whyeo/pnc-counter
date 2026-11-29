@@ -25,6 +25,8 @@ class AnalysisConfig:
     sam3_prompt: str = "cell nucleus"
     checkpoint: str | None = None
     device: str = "cpu"
+    coreml_model_dir: str = ""
+    coreml_compute_units: str = "all"
     points_per_side: int = 32
     points_per_batch: int = 16
     score_threshold: float = 0.7
@@ -91,8 +93,14 @@ class AnalysisConfig:
             raise ValueError("pnc_enrichment_threshold must be positive and finite")
         if not math.isfinite(self.watershed_sigma) or self.watershed_sigma <= 0:
             raise ValueError("watershed_sigma must be positive and finite")
-        if self.device not in ("cpu", "cuda", "mps"):
-            raise ValueError("device must be cpu, cuda, or mps")
+        if self.device not in ("cpu", "cuda", "mps", "coreml"):
+            raise ValueError("device must be cpu, cuda, mps, or coreml")
+        if self.device == "coreml" and (self.backend != "sam2" or self.sam2_model not in ("tiny", "small")):
+            raise ValueError("Core ML supports the SAM 2.1 Tiny/Small backend")
+        if self.coreml_compute_units not in ("all",):
+            raise ValueError("Core ML compute units must be all for this release")
+        if not isinstance(self.coreml_model_dir, str):
+            raise ValueError("coreml_model_dir must be a directory path string")
         if not isinstance(self.sam3_prompt, str) or not self.sam3_prompt.strip():
             raise ValueError("sam3_prompt must be nonempty text")
         for first, last in (("min_nucleus_area_um2", "max_nucleus_area_um2"),

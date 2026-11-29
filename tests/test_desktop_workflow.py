@@ -240,7 +240,8 @@ def test_drop_folder_and_files_deduplicates_and_excludes_results(app, tmp_path):
     assert len(app.table.get_children()) == 1
 
 
-def test_auto_device_preserves_scientific_settings(app):
+def test_auto_device_preserves_scientific_settings(app, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
     initial = app.get_config()
     app.hardware = {"device": "cuda", "name": "Test GPU"}
     actual = app.get_config()

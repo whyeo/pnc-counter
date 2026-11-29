@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased packaging updates
+## v0.7.1 — 29 November 2026
+
+- Add the default Apple silicon Core ML backend for SAM 2.1 Tiny/Small, with locally converted FP32 encoder/decoder graphs and CPU prompt encoding/postprocessing.
+- Default Apple silicon setup to Core ML, automatically retry CPU setup on failure, and select verified Core ML models in Auto mode with CPU fallback. Explicit CPU choices remain supported.
+- Add guided Core ML installation, exact-checkpoint integrity checks, isolated CPU parity verification before activation, verified compute policy and export/cache provenance.
+- Preserve the original bicubic positional embedding and use explicit stable attention to avoid the fused Metal attention crash observed on M1/macOS 26.3.
+- Extend the macOS workflow to verify CPU and Core ML setup from the relocated app; Windows retains CPU/NVIDIA processing.
+
+### macOS packaging shipped alongside v0.7.0
 
 - Add Apple silicon macOS app/DMG builds with bundled Python/Tk and verified CPU SAM setup.
 - Add optional publication of macOS assets to an existing release with separate checksums/provenance; retain the published Windows v0.7.0 installer and tag.

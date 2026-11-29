@@ -5,7 +5,7 @@ with perinucleolar compartments (PNCs) in Nikon ND2 and multichannel TIFF images
 SAM finds the nucleus boundaries; **local enrichment** measures candidate PNC
 brightness relative to the surrounding nucleoplasm.
 
-**Version 0.7.0.** The default local enrichment threshold is **1.8x**.
+**Version 0.7.1.** The default local enrichment threshold is **1.8x**.
 Automatic calls are a starting point for human review.
 
 This README describes the current revision. Version history is in the
@@ -16,8 +16,9 @@ paper's Methods section, see the [technical methods guide for v0.7.0](docs/metho
 
 ## Install on Windows
 
-Download **PNC-Counter-0.7.0-Setup-x64.exe** from
-[GitHub Releases](https://github.com/whyeo/pnc-counter/releases).
+Download **PNC-Counter-0.7.1-Setup-x64.exe** from
+[GitHub Releases](https://github.com/whyeo/pnc-counter/releases), when the
+verified Windows build is available. Each platform publishes after its checks pass.
 
 1. Double-click the installer and follow the setup pages.
 2. Open **PNC Counter** from the Start menu. Python is included; you do
@@ -41,19 +42,32 @@ SAM** inside the app to repair its analysis engine. This installer will not
 replace a newer installed version. Stable and preview installations stay separate;
 preview preferences are not automatically copied into the stable app.
 
-## Install on macOS (initial build)
+## Install on macOS
 
-The **macOS app** GitHub Actions workflow builds a DMG for Apple silicon Macs
+Download **PNC-Counter-0.7.1-macOS-arm64.dmg** from
+[GitHub Releases](https://github.com/whyeo/pnc-counter/releases), when its platform
+build is available. The **macOS app** GitHub Actions workflow builds this DMG for Apple silicon Macs
 running macOS 14 or later. Drag **PNC Counter** to Applications and complete the
-CPU SAM setup wizard. Python and Tk are included. This initial build is ad-hoc
+SAM setup wizard. **Core ML is selected by default** for Apple silicon, with
+**CPU as the fallback** if Core ML installation, conversion or verification fails.
+It converts your exact SAM 2.1 Tiny/Small checkpoint locally in FP32 and verifies
+a real prediction against CPU before saving the setup. CPU can also be selected
+explicitly. Existing CPU installations can switch through **Advanced settings →
+Set up / repair SAM**. Python and Tk are included. This build is ad-hoc
 signed and not notarized; see the [macOS guide](docs/macos-installer.md) for
 download, installation and build instructions.
 
 The tested Apple GPU/MPS engine did not preserve CPU segmentation on the sample
-ND2 images. The installer and automatic mode use CPU. See the
+ND2 images. Automatic mode prefers a verified Core ML setup and falls back to
+CPU when its matching converted model is unavailable. Core ML does not use
+PyTorch MPS. On the tested M1, the supplied images produced exactly matching CPU/Core ML
+masks and about **1.6–1.8× faster** warm segmentation at the normal prompt density;
+see the [sample benchmark](docs/coreml-performance.md) for conditions and limits.
+See the [Core ML guide](docs/coreml-backend.md) for
+supported devices, setup, validation and benchmark instructions, and the
 [CPU/MPS benchmark](docs/macos-performance.md) for measured timing and limitations.
-The [release guide](docs/releases.md) explains adding the macOS package to the
-existing v0.7.0 Windows release without replacing its assets.
+The [release guide](docs/releases.md) explains building v0.7.1 for both platforms
+from one commit. The published v0.7.0 assets and tag are preserved.
 
 ## Analyze and review images
 
@@ -150,7 +164,7 @@ On macOS/Linux, use the corresponding `.venv/bin/python` and
 system's Tk package. An initial Apple silicon macOS app/DMG build is available
 through the **macOS app** GitHub Actions workflow; see the
 [macOS installation and build guide](docs/macos-installer.md). It bundles Python
-and Tk and supports guided CPU SAM setup on macOS 14 or later.
+and Tk and supports guided CPU or Core ML SAM setup on macOS 14 or later.
 
 The base package uses NumPy, SciPy, scikit-image, nd2, tifffile, Pillow and
 Tkinter. Deep-learning packages and model weights are separate. CPU-only use is

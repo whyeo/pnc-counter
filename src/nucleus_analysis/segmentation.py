@@ -70,7 +70,7 @@ class Segmenter:
         if not cfg.checkpoint or not Path(cfg.checkpoint).is_file():
             raise ValueError("SAM 2 requires a local --checkpoint; download it with the setup script")
         model = build_sam2(f"configs/sam2.1/sam2.1_hiera_{names[cfg.sam2_model]}.yaml",
-                           str(Path(cfg.checkpoint).resolve()), device=cfg.device,
+                           str(Path(cfg.checkpoint).resolve()), device="cpu" if cfg.device == "coreml" else cfg.device,
                            apply_postprocessing=False)
         class CompactMaskGenerator(SAM2AutomaticMaskGenerator):
             def _process_batch(self, *args, **kwargs):
@@ -87,6 +87,11 @@ class Segmenter:
             pred_iou_thresh=cfg.score_threshold, stability_score_thresh=cfg.stability_threshold,
             output_mode="uncompressed_rle", min_mask_region_area=0,
         )
+        if cfg.device == "coreml":
+            from .coreml_backend import CoreMLSession
+
+            self._coreml_session = CoreMLSession(cfg)
+            self._coreml_session.install(self._generator.predictor)
 
     def _sam3(self, image):
         try:
@@ -221,6 +226,16 @@ def cache_fingerprint(image, config):
             settings["libraries"][package] = None
     if config.checkpoint and config.backend.startswith("sam"):
         settings["checkpoint_sha256"] = file_sha256(config.checkpoint)
+    if config.device == "coreml":
+        from .coreml_backend import bundle_directory, read_manifest
+
+        settings["coreml"] = read_manifest(bundle_directory(config.checkpoint, config.coreml_model_dir),
+                                           checkpoint=config.checkpoint, model=config.sam2_model)
+        settings["coreml_compute_units"] = config.coreml_compute_units
+        try:
+            settings["libraries"]["coremltools"] = distribution("coremltools").version
+        except PackageNotFoundError:
+            settings["libraries"]["coremltools"] = None
     digest = hashlib.sha256(image.tobytes())
     digest.update(str(image.shape).encode())
     digest.update(json.dumps(settings, sort_keys=True).encode())

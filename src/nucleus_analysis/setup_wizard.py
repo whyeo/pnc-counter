@@ -9,14 +9,21 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from .desktop_launcher import launch
-from .managed_setup import SetupCancelled, probe_nvidia, setup_environment
+from .managed_setup import SetupCancelled, probe_nvidia, setup_environment, setup_with_cpu_fallback
 from .preferences import load_preferences, save_preferences
 
 
 def probe_setup_hardware():
     if sys.platform == "darwin":
-        return {"cuda_ready": False, "message": "macOS uses CPU processing in this build. "
-                "Apple GPU support has not yet been validated."}
+        from .coreml_backend import require_macos
+
+        try:
+            require_macos()
+        except (RuntimeError, ValueError):
+            return {"cuda_ready": False, "coreml_ready": False, "message": "CPU processing is available on this Mac."}
+        return {"cuda_ready": False, "coreml_ready": True,
+                "message": "Core ML is recommended for Apple silicon. Setup checks it against CPU; "
+                "CPU setup is used automatically if Core ML setup fails."}
     return probe_nvidia()
 
 
@@ -31,6 +38,7 @@ class SetupWizard:
         self.driver = None
         self.log_path = None
         self.closing = False
+        self.fallback_reason = None
         self.mode = tk.StringVar(value="cpu")
         preferences = load_preferences(preference_file)
         self.model = tk.StringVar(value=preferences.get("analysis", {}).get("sam2_model", "tiny"))
@@ -59,6 +67,10 @@ class SetupWizard:
                                           value="cuda", state="disabled")
         if sys.platform != "darwin":
             self.gpu_choice.pack(anchor="w", pady=4)
+        self.coreml_choice = ttk.Radiobutton(processing, text="Core ML — recommended for Apple silicon; CPU fallback",
+                                             variable=self.mode, value="coreml")
+        if sys.platform == "darwin":
+            self.coreml_choice.pack(anchor="w", pady=4)
         ttk.Label(processing, textvariable=self.driver_status, wraplength=620).pack(anchor="w", pady=4)
         driver_buttons = ttk.Frame(processing)
         driver_buttons.pack(anchor="w")
@@ -116,9 +128,11 @@ class SetupWizard:
         threading.Thread(target=work, daemon=True).start()
 
     def set_busy(self, active):
-        for widget in (self.cpu_choice, self.gpu_choice, self.model_choice, self.detect_button, self.skip_button):
+        for widget in (self.cpu_choice, self.gpu_choice, self.coreml_choice, self.model_choice, self.detect_button, self.skip_button):
             state = "disabled" if active else "readonly" if widget is self.model_choice else "normal"
             if widget is self.gpu_choice and not (self.driver or {}).get("cuda_ready"):
+                state = "disabled"
+            if widget is self.coreml_choice and not (self.driver or {}).get("coreml_ready"):
                 state = "disabled"
             widget.configure(state=state)
         self.start_button.configure(state="disabled" if active else "normal")
@@ -138,14 +152,15 @@ class SetupWizard:
             self.status.set("Update the NVIDIA driver and Recheck hardware, or choose CPU processing.")
             return
         self.cancel.clear()
+        self.fallback_reason = None
         self.set_busy(True)
         mode, model = self.mode.get(), self.model.get()
         self.status.set("Starting setup…")
 
         def work():
             try:
-                python = self.installer(self.base, self.preference_file, mode, model,
-                                        lambda *event: self.events.put(event), self.cancel)
+                python = setup_with_cpu_fallback(self.base, self.preference_file, mode, model,
+                                        lambda *event: self.events.put(event), self.cancel, installer=self.installer)
                 self.events.put(("ready", python))
             except SetupCancelled:
                 self.events.put(("cancelled", None))
@@ -178,8 +193,13 @@ class SetupWizard:
             if kind == "driver":
                 self.driver = payload
                 self.driver_status.set(payload["message"])
-                self.mode.set("cuda" if payload["cuda_ready"] else "cpu")
+                self.mode.set("coreml" if payload.get("coreml_ready") else "cuda" if payload["cuda_ready"] else "cpu")
                 self.set_busy(False)
+            elif kind == "fallback":
+                self.fallback_reason = payload
+                self.mode.set("cpu")
+                self.status.set(payload)
+                self.driver_status.set(payload)
             elif kind == "stage":
                 completed, text = payload
                 self.progress.configure(value=completed)
@@ -204,7 +224,8 @@ class SetupWizard:
                 self.set_busy(False)
                 self.start_button.configure(text="Open PNC Counter")
                 self.skip_button.configure(state="disabled")
-                self.status.set("Setup verified and saved. You can now open PNC Counter.")
+                self.status.set("CPU fallback verified and saved. You can now open PNC Counter." if self.fallback_reason else
+                                "Setup verified and saved. You can now open PNC Counter.")
             elif kind in ("failed", "cancelled"):
                 self.set_busy(False)
                 self.start_button.configure(text="Retry setup")

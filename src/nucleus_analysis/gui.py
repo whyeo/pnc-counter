@@ -17,6 +17,7 @@ from PIL import Image, ImageTk
 from .cli import discover_inputs, run_batch
 from .config import AnalysisConfig
 from .preferences import (
+    automatic_device,
     cached_hardware,
     detect_hardware,
     find_checkpoint,
@@ -26,7 +27,8 @@ from .preferences import (
 )
 from .workflow import inspect_image, raw_preview, suggest_channels
 
-CHOICES = {"backend": ("sam2", "sam3", "watershed"), "device": ("cpu", "cuda", "mps"),
+CHOICES = {"backend": ("sam2", "sam3", "watershed"), "device": ("cpu", "cuda", "mps", "coreml"),
+           "coreml_compute_units": ("all",),
            "sam2_model": ("tiny", "small", "base_plus", "large"),
            "threshold_mode": ("local", "global"), "quality_filter": ("none", "legacy-svm"),
            "border_policy": ("include", "exclude"), "pnc_mode": ("pixels", "spots", "adaptive", "prominence", "enrichment"),
@@ -206,7 +208,7 @@ class CounterApp:
         if self.hardware and not self.setup_busy:
             text = f"{self.hardware['name']} · saved setup"
             if sys.platform == "darwin" and self.hardware.get("device") == "mps" and self.device_choice.get() == "auto":
-                text += " · CPU used in automatic mode"
+                text += " · Auto prefers verified Core ML; CPU fallback"
             if not self.hardware.get("sam2_installed"):
                 text += " · SAM 2 runtime needs installation"
         self.hardware_status.set(text)
@@ -310,13 +312,12 @@ class CounterApp:
             text = var.get().strip()
             updates[name] = (float(text) if text else None) if name in OPTIONAL_FLOATS else type(getattr(defaults, name))(text)
         updates["checkpoint"] = self.checkpoint.get() or None
-        updates["device"] = ((self.hardware or {}).get("device", "cpu") if self.device_choice.get() == "auto"
-                             else self.device_choice.get())
-        # MPS availability is not model parity: the pinned engine produced
-        # substantially different masks on the same ND2 projections. Keep
-        # automatic Mac analysis on CPU; explicit MPS remains experimental.
-        if sys.platform == "darwin" and self.device_choice.get() == "auto" and updates["device"] == "mps":
+        if self.device_choice.get() == "auto":
             updates["device"] = "cpu"
+            candidate = replace(self.config, **updates)
+            updates["device"] = automatic_device(self.hardware, candidate, self.preferences)
+        else:
+            updates["device"] = self.device_choice.get()
         return replace(self.config, **updates)
 
     def advanced_settings(self):
@@ -325,7 +326,8 @@ class CounterApp:
         dialog.geometry("680x730")
         dialog.transient(self.root)
         dialog.grab_set()
-        processing_help = ("Automatic mode uses CPU on macOS. MPS is experimental: sample masks differed from CPU."
+        processing_help = ("Automatic mode prefers verified Core ML on macOS, with CPU fallback. Run SAM setup to prepare the model. "
+                           "MPS is experimental: sample masks differed from CPU."
                            if sys.platform == "darwin" else
                            "Settings are remembered. Automatic acceleration keeps the selected model and analysis rules.")
         ttk.Label(dialog, text=processing_help,
@@ -333,7 +335,8 @@ class CounterApp:
         performance = ttk.Frame(dialog, padding=8)
         performance.pack(fill="x")
         ttk.Label(performance, text="Processing device").pack(side="left")
-        ttk.Combobox(performance, textvariable=self.device_choice, values=("auto", "cpu", "cuda", "mps"),
+        devices = ("auto", "cpu", "mps", "coreml") if sys.platform == "darwin" else ("auto", "cpu", "cuda")
+        ttk.Combobox(performance, textvariable=self.device_choice, values=devices,
                      state="readonly", width=10).pack(side="left", padx=8)
         ttk.Button(performance, text="Redetect hardware", command=self.redetect_hardware).pack(side="left")
         ttk.Button(performance, text="Set up / repair SAM", command=self.setup_sam).pack(side="left", padx=6)
@@ -348,7 +351,7 @@ class CounterApp:
                     "min_spot_count", "spot_min_area", "spot_max_area", "spot_min_distance", "spot_background_sigma", "review_positive_margin"],
             "Acquisition": ["dapi_channel", "pnc_channel", "time_index", "position_index", "pixel_size_x_um", "pixel_size_y_um"],
             "Model": ["points_per_side", "points_per_batch", "score_threshold", "stability_threshold",
-                      "watershed_min_distance", "watershed_sigma", "sam3_prompt"],
+                      "watershed_min_distance", "watershed_sigma", "sam3_prompt", "coreml_model_dir"],
         }
         original = {name: var.get() for name, var in self.values.items()}
         original_checkpoint, original_device = self.checkpoint.get(), self.device_choice.get()
@@ -374,13 +377,14 @@ class CounterApp:
                         variable=self.manual_channels).grid(row=7, columnspan=2, sticky="w", pady=10)
         ttk.Label(acquisition_page, text="Leave unchecked to detect metadata and remember choices using Check channels.",
                   wraplength=580).grid(row=8, columnspan=2, sticky="w")
-        ttk.Label(model_page, text="Checkpoint").grid(row=8, column=0, sticky="w")
-        ttk.Entry(model_page, textvariable=self.checkpoint).grid(row=8, column=1, sticky="ew")
-        ttk.Button(model_page, text="Choose checkpoint", command=self.select_checkpoint).grid(row=9, column=0, pady=8)
-        ttk.Button(model_page, text="Download SAM 2.1 model", command=self.download_model).grid(row=9, column=1)
+        model_row = len(groups["Model"])
+        ttk.Label(model_page, text="Checkpoint").grid(row=model_row, column=0, sticky="w")
+        ttk.Entry(model_page, textvariable=self.checkpoint).grid(row=model_row, column=1, sticky="ew")
+        ttk.Button(model_page, text="Choose checkpoint", command=self.select_checkpoint).grid(row=model_row+1, column=0, pady=8)
+        ttk.Button(model_page, text="Download SAM 2.1 model", command=self.download_model).grid(row=model_row+1, column=1)
         ttk.Label(model_page, text="Use Set up / repair SAM above to install the analysis engine in the packaged desktop editions.\n"
-                  "Changing the model may change counts. Leave the device on Auto to use your GPU.",
-                  wraplength=580).grid(row=10, columnspan=2, sticky="w")
+                  "Changing the model may change counts. On Mac, select Core ML during setup to convert and verify the model.",
+                  wraplength=580).grid(row=model_row+2, columnspan=2, sticky="w")
         buttons = ttk.Frame(dialog, padding=10)
         buttons.pack(fill="x")
         ttk.Button(buttons, text="Import protocol", command=self.import_settings).pack(side="left")
@@ -596,6 +600,9 @@ class CounterApp:
         try:
             config = self.get_config()
             if config.backend == "sam2" and not self.hardware.get("sam2_installed"):
+                self.setup_sam()
+                return
+            if config.device == "coreml" and not self.hardware.get("coreml_installed"):
                 self.setup_sam()
                 return
             if config.backend.startswith("sam") and (not config.checkpoint or not Path(config.checkpoint).is_file()):

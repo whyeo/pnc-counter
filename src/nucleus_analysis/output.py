@@ -142,7 +142,7 @@ def export_result(result, directory, *, provenance=None):
             "review": "human vetting required; quality warnings retained"}
     metadata["dependencies"] = {}
     for package in ("numpy", "scipy", "scikit-image", "nd2", "tifffile", "Pillow",
-                    "torch", "torchvision", "SAM-2", "sam3"):
+                    "torch", "torchvision", "SAM-2", "sam3", "coremltools"):
         try:
             metadata["dependencies"][package] = version(package)
         except PackageNotFoundError:

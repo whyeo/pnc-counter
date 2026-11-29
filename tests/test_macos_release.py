@@ -67,3 +67,24 @@ def test_rejects_invalid_publication_before_upload(candidate, reason):
         verification.unlink()
     with pytest.raises(ValueError):
         validated_assets(directory, "0.7.0", release, expected_commit=expected)
+
+
+def test_v071_publication_requires_coreml_verification(tmp_path):
+    installer = tmp_path / "PNC-Counter-0.7.1-macOS-arm64.dmg"
+    installer.write_bytes(b"v071 disk image")
+    source = {"commit": "a" * 40, "tree": "b" * 40, "dirty": False}
+    write_release_assets(installer, {"application_version": "0.7.1", "source": source,
+                                   "matlab": {}, "python": {}, "sam2_source": {}})
+    for name in ("build-info.json", "SHA256SUMS.txt", "release-notes.md"):
+        (tmp_path / name).rename(tmp_path / f"macOS-arm64-{name}")
+    report = {"source": source, "platform": "macos-arm64", "relocated_desktop": "passed", "sam_cpu": "passed"}
+    verification = tmp_path / "macOS-arm64-verification.json"
+    release = {"tag_name": "v0.7.1", "assets": []}
+    for status in (None, "not_run", "failed"):
+        report["sam_coreml"] = status
+        verification.write_text(json.dumps(report))
+        with pytest.raises(ValueError, match="Core ML"):
+            validated_assets(tmp_path, "0.7.1", release, expected_commit="a" * 40)
+    report["sam_coreml"] = "passed"
+    verification.write_text(json.dumps(report))
+    assert len(validated_assets(tmp_path, "0.7.1", release, expected_commit="a" * 40)) == 5

@@ -26,7 +26,7 @@ def preferences_path():
 def runtime_signature():
     """Distribution metadata only: never import Torch on a cached launch."""
     versions = {}
-    for package in ("torch", "SAM-2", "numpy"):
+    for package in ("torch", "SAM-2", "numpy", "coremltools"):
         try:
             versions[package] = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError:
@@ -61,15 +61,41 @@ def save_preferences(path, data):
 def cached_hardware(preferences):
     profile = preferences.get("hardware")
     if isinstance(profile, dict) and profile.get("runtime") == runtime_signature():
-        if profile.get("device") in ("cpu", "cuda", "mps") and isinstance(profile.get("name"), str):
+        if profile.get("device") in ("cpu", "cuda", "mps", "coreml") and isinstance(profile.get("name"), str):
             return profile
     return None
+
+
+def automatic_device(hardware, config, preferences):
+    """Prefer a verified Core ML setup on Mac; preserve explicit CPU choices."""
+    if sys.platform != "darwin":
+        return (hardware or {}).get("device", "cpu")
+    profile = preferences.get("managed_runtime", {})
+    if not isinstance(profile, dict):
+        return "cpu"
+    if (profile.get("verified") is True and profile.get("mode") == "coreml"
+            and (hardware or {}).get("coreml_installed") and config.backend == "sam2"
+            and config.sam2_model in ("tiny", "small") and config.checkpoint):
+        from .coreml_backend import bundle_directory, read_manifest, require_macos
+
+        try:
+            require_macos()
+            directory = bundle_directory(config.checkpoint, config.coreml_model_dir)
+            if str(directory.resolve()) != profile.get("coreml_model_dir"):
+                return "cpu"
+            manifest = read_manifest(directory, checkpoint=config.checkpoint, model=config.sam2_model)
+            if manifest["precision"] == "float32":
+                return "coreml"
+        except (OSError, ValueError, RuntimeError):
+            pass
+    return "cpu"
 
 
 def detect_hardware():
     profile = {"runtime": runtime_signature(), "device": "cpu", "name": "CPU",
                "detected_at": datetime.now(timezone.utc).isoformat(),
-               "sam2_installed": importlib.util.find_spec("sam2") is not None}
+               "sam2_installed": importlib.util.find_spec("sam2") is not None,
+               "coreml_installed": importlib.util.find_spec("coremltools") is not None}
     try:
         import torch
 
